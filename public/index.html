@@ -1449,6 +1449,34 @@ label.sim-ad input.form-input{min-width:130px}
 .page-subtitle{margin-top:14px;animation:cmrTituloEntra .6s .1s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cmrTituloEntra{from{opacity:0;transform:perspective(500px) rotateX(55deg) translateY(10px)}to{opacity:1;transform:none}}
 @keyframes cmrSublinha{from{width:0}to{width:56px}}
+/* ── Marca no cabeçalho ── */
+header .logo{perspective:700px}
+#logo-box{border-radius:12px;box-shadow:0 8px 18px -6px rgba(200,16,46,.45),0 2px 4px rgba(0,0,0,.12),inset 0 1px 0 #fff;
+  transform:rotateY(-12deg) rotateX(6deg);transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s;
+  animation:cmrLogoFlutua 5s ease-in-out infinite}
+#logo-box:hover{transform:rotateY(10deg) rotateX(-4deg) scale(1.06);animation-play-state:paused}
+@keyframes cmrLogoFlutua{0%,100%{transform:rotateY(-12deg) rotateX(6deg) translateY(0)}50%{transform:rotateY(-4deg) rotateX(2deg) translateY(-3px)}}
+.logo-text{font-size:28px;letter-spacing:3px;
+  background:linear-gradient(100deg,var(--text) 0%,var(--text) 40%,#C8102E 50%,var(--text) 60%,var(--text) 100%);background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 2px 0 rgba(200,16,46,.12),0 6px 12px rgba(0,0,0,.12);animation:cmrMarcaBrilho 6s ease-in-out infinite}
+@keyframes cmrMarcaBrilho{0%,70%{background-position:100% 0}100%{background-position:-50% 0}}
+.logo-sub{display:inline-block;margin-top:2px;padding:2px 8px;border-radius:4px;color:#fff;font-weight:600;letter-spacing:3px;
+  background:linear-gradient(90deg,#8f0a20,#C8102E,#e01a3c);box-shadow:0 3px 8px -2px rgba(200,16,46,.5)}
+
+/* ── Tarja vermelha dos módulos do menu ── */
+.sidebar-section{position:relative;overflow:hidden;margin:18px 10px 6px;padding:7px 12px 7px 14px;border-radius:8px;
+  color:#fff!important;font-weight:700;letter-spacing:3px;font-size:10px;text-transform:uppercase;
+  background:linear-gradient(90deg,#8f0a20 0%,#C8102E 45%,#e01a3c 100%);background-size:200% 100%;
+  box-shadow:0 6px 14px -6px rgba(200,16,46,.6),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -2px 0 rgba(0,0,0,.2);
+  transform:perspective(500px) rotateX(8deg);animation:cmrTarja 7s ease-in-out infinite}
+.sidebar-section::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:#fff;opacity:.85;border-radius:0 3px 3px 0}
+.sidebar-section::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);background-size:250% 100%;
+  animation:cmrBrilho 4s ease-in-out infinite}
+.sidebar-section:first-child{margin-top:8px}
+@keyframes cmrTarja{0%,100%{background-position:0 0}50%{background-position:100% 0}}
+@media (prefers-reduced-motion:reduce){#logo-box,.logo-text,.sidebar-section,.sidebar-section::after{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.nav-item,.nav-item:hover,.nav-item .icon,.page-title,.page-subtitle,.page-title::after{animation:none!important;transition:none!important;transform:none!important}}
 </style>
 </head>
