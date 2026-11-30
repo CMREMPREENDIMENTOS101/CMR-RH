@@ -2342,6 +2342,21 @@ label.sim-ad input.form-input{min-width:130px}
     Custo mensal = <b>salário + bônus + vales</b> (custo direto por colaborador). <b>Alojado</b> acrescenta 25% ao custo de cada um.
     Custo no período = custo mensal (com alojamento, se marcado) × nº de meses. Valores de referência para orçamento — encargos e provisões não inclusos.
   </div>
+
+  <div class="fx-sec" style="margin-top:22px">
+    <div class="fx-topo">
+      <div>
+        <div class="hx-graf-tit">Planejamento de equipes</div>
+        <div class="hx-graf-sub" id="pl-sub" style="margin-bottom:0">Rascunho: arraste os colaboradores entre obras atuais e futuras. Não altera a Alocação de Obras real.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-secondary" onclick="plNovaObra()">+ Obra planejada</button>
+        <button class="btn btn-secondary" onclick="plRecomecar()">↺ Recomeçar do atual</button>
+        <button class="btn btn-primary" id="pl-salvar" onclick="plSalvar()">Salvar plano</button>
+      </div>
+    </div>
+    <div class="kb-board" id="pl-board" style="margin-top:12px"></div>
+  </div>
 </div>
 
 <!-- UNIFORMES -->
@@ -9552,7 +9567,100 @@ function simAdicionais(){
   return {alojQt, alojVl, aloj, transp, carroSim, carro, vanSim, vanVg, vanVl, van, alim, total:aloj+transp+carro+van+alim};
 }
 
+// ── Planejamento de equipes (Simular Obra Nova) ─────────────────────────────
+// Rascunho de alocacao futura, gravado no servidor (cmr-rh-planejamento.json).
+// PL.obras = obras planejadas {id,nome,cidade}; PL.aloc = {idColab: chave}, onde
+// chave = nome da obra real, 'plan:<id>' para planejada ou '' (disponivel).
+// Quem nao esta em PL.aloc fica na obra real do cadastro.
+let PL={obras:[],aloc:{}}, plCarregado=false, plSujo=false, plArrastando=null;
+async function plCarregar(){
+  if(plCarregado) return;
+  plCarregado=true;
+  try{ const r=await chamarDados({action:'carregar-planejamento'}); if(r.plano) PL={obras:r.plano.obras||[],aloc:r.plano.aloc||{}}; }
+  catch(e){ console.warn('[planejamento]',e); }
+  plRender();
+}
+const plChaveDe=e=>Object.prototype.hasOwnProperty.call(PL.aloc,e.id)?PL.aloc[e.id]:(nomeObra(e)||'');
+function plColunas(){
+  const reais=OBRAS.map(o=>({chave:o.nome,nome:o.nome,cidade:o.desc||'',real:true,geral:ehEquipeTecnica(o.nome)}));
+  const nomes=new Set(reais.map(c=>c.chave));
+  ativos().forEach(e=>{ const n=nomeObra(e); if(n&&!nomes.has(n)){ nomes.add(n); reais.push({chave:n,nome:n,cidade:'',real:true}); } });
+  const plan=PL.obras.map(o=>({chave:'plan:'+o.id,nome:o.nome,cidade:o.cidade||'',plan:o}));
+  return [...plan,...reais,{chave:'',nome:'Disponíveis / sem obra',cidade:'',sem:true}];
+}
+function plRender(){
+  const board=document.getElementById('pl-board'); if(!board) return;
+  if(!plCarregado){ plCarregar(); board.innerHTML='<div class="kb-vazio">Carregando plano…</div>'; return; }
+  const cols=plColunas(), chaves=new Set(cols.map(c=>c.chave));
+  const opcoes=cols.map(c=>'<option value="'+esc(c.chave)+'">'+esc(c.nome)+'</option>').join('');
+  let mov=0, total=0;
+  board.innerHTML=cols.map(c=>{
+    const gente=ativos().filter(e=>{ let k=plChaveDe(e); if(!chaves.has(k)) k=''; return k===c.chave; })
+      .sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+    const fora=!c.sem&&!c.geral&&obraForaPG({nome:c.nome,desc:c.cidade});
+    const custo=gente.reduce((t,e)=>t+custoMensal(e)+(fora?valorSalario(e.sal)*ADIC_FORA_PG:0),0);
+    if(!c.sem) total+=custo;
+    const cargos={}; gente.forEach(e=>{ const k=e.cargo||'—'; cargos[k]=(cargos[k]||0)+1; });
+    const comp=Object.entries(cargos).sort((a,b)=>b[1]-a[1]).map(([k,v])=>v+' '+k).join(' · ');
+    const cards=gente.map(e=>{
+      const moveu=plChaveDe(e)!==(nomeObra(e)||''); if(moveu) mov++;
+      return '<div class="kb-card" draggable="true" style="border-left-color:'+kbCorCargo(e.cargo)+'"'
+        +' ondragstart="plArrastando='+e.id+';event.dataTransfer.setData(\'text/plain\',\''+e.id+'\')">'
+        +'<div class="kb-card-topo"><div class="kb-card-av">'+(e.foto?avatarInner(e):esc(inits(e.nome)))+'</div>'
+        +'<div style="min-width:0"><div class="kb-card-nome">'+esc(e.nome)+'</div>'
+        +'<div class="kb-card-cargo">'+esc(e.cargo||'—')+(moveu?' · <span style="color:var(--red)" title="Hoje em: '+esc(nomeObra(e)||'sem obra')+'">movido</span>':'')+'</div></div></div>'
+        +'<div class="kb-card-pe"><select class="kb-mover" onchange="plMover('+e.id+',this.value)">'
+        +opcoes.replace('value="'+esc(plChaveDe(e))+'"','value="'+esc(plChaveDe(e))+'" selected')+'</select></div></div>';
+    }).join('')||'<div class="kb-vazio">Nenhum colaborador</div>';
+    return '<div class="kb-col" ondragover="event.preventDefault()" data-chave="'+esc(c.chave)+'" ondrop="plDrop(event,this.dataset.chave)">'
+      +'<div class="kb-col-head"><div class="kb-col-bar" style="background:'+(c.plan?'#16A34A':c.sem?'var(--muted)':'var(--red)')+'"></div>'
+      +'<div class="kb-col-info"><div class="kb-col-nome">'+esc(c.nome)+(c.plan?' <small style="color:#16A34A">· planejada</small>':'')+'</div>'
+      +'<div class="kb-col-meta">'+gente.length+' colaborador(es)'+(c.cidade?' · '+esc(c.cidade):'')+(comp?' · '+esc(comp):'')+'</div>'
+      +(c.sem?'':'<div class="kb-col-custo">'+fmtBRLcurto(custo)+'/mês'+(fora?' <span class="kb-col-rat">incl. adic. 25%</span>':'')+'</div>')+'</div>'
+      +(c.plan?'<div class="kb-col-acoes"><button class="kb-icon-btn" title="Editar" onclick="plEditarObra(\''+c.plan.id+'\')">&#9998;</button>'
+        +'<button class="kb-icon-btn" title="Remover obra planejada" onclick="plRemoverObra(\''+c.plan.id+'\')">&#10005;</button></div>':'')
+      +'</div><div class="kb-cards">'+cards+'</div></div>';
+  }).join('');
+  const sub=document.getElementById('pl-sub');
+  if(sub) sub.textContent='Rascunho — não altera a Alocação de Obras real. '+PL.obras.length+' obra(s) planejada(s) · '
+    +mov+' colaborador(es) movido(s) · custo total do plano '+fmtBRLcurto(total)+'/mês'+(plSujo?' · ⚠ alterações não salvas':'');
+  const bs=document.getElementById('pl-salvar'); if(bs) bs.textContent=plSujo?'Salvar plano •':'Salvar plano';
+}
+function plMover(id,chave){
+  const e=EMP.find(x=>x.id===id); if(!e) return;
+  if(chave===(nomeObra(e)||'')) delete PL.aloc[id]; else PL.aloc[id]=chave;
+  plSujo=true; plRender();
+}
+function plDrop(ev,chave){ ev.preventDefault(); const id=Number(ev.dataTransfer.getData('text/plain'))||plArrastando; if(id) plMover(id,chave); plArrastando=null; }
+function plNovaObra(){
+  const nome=(prompt('Nome da obra planejada:','')||'').trim(); if(!nome) return;
+  const cidade=(prompt('Cidade/UF (fora de Ponta Grossa soma adicional de 25%):','Ponta Grossa/PR')||'').trim();
+  PL.obras.push({id:Date.now().toString(36),nome,cidade}); plSujo=true; plRender();
+}
+function plEditarObra(id){
+  const o=PL.obras.find(x=>x.id===id); if(!o) return;
+  const nome=(prompt('Nome da obra planejada:',o.nome)||'').trim(); if(!nome) return;
+  const cidade=prompt('Cidade/UF:',o.cidade||''); o.nome=nome; if(cidade!=null) o.cidade=cidade.trim();
+  plSujo=true; plRender();
+}
+function plRemoverObra(id){
+  const o=PL.obras.find(x=>x.id===id); if(!o||!confirm('Remover a obra planejada "'+o.nome+'"? Quem está nela volta para a obra atual.')) return;
+  PL.obras=PL.obras.filter(x=>x.id!==id);
+  Object.keys(PL.aloc).forEach(k=>{ if(PL.aloc[k]==='plan:'+id) delete PL.aloc[k]; });
+  plSujo=true; plRender();
+}
+function plRecomecar(){
+  if(!confirm('Voltar todos os colaboradores para a obra atual? As obras planejadas continuam, vazias.')) return;
+  PL.aloc={}; plSujo=true; plRender();
+}
+async function plSalvar(){
+  try{ await chamarDados({action:'salvar-planejamento',plano:PL}); plSujo=false; plRender();
+    if(typeof showToast==='function') showToast('Plano de equipes salvo'); }
+  catch(e){ alert('Não foi possível salvar o plano: '+e.message); }
+}
+
 function renderSim(){
+  try{ plRender(); }catch(e){ console.warn('[planejamento]',e); }
   const tab=document.getElementById('sim-tab'); if(!tab)return;
   const {meses,alojado,fator}=simParams();
   const vis=simVisiveis();

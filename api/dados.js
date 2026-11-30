@@ -16,7 +16,8 @@ const BLOB_HOLERITES = process.env.CMR_BLOB_HOLERITES || 'cmr-rh-holerites.json'
 // Sugestoes de melhoria do app (chat aberto a todos os usuarios, igual ao da
 // Plataforma CMR). Respostas apontam para a sugestao por parentId.
 const BLOB_SUGESTOES = process.env.CMR_BLOB_SUGESTOES || 'cmr-rh-sugestoes.json';
-const STATUS_SUGESTAO = ['nova', 'analise', 'feita', 'recusada'];
+const BLOB_PLANO = process.env.CMR_BLOB_PLANO || 'cmr-rh-planejamento.json';
+const STATUS_SUGESTAO =['nova', 'analise', 'feita', 'recusada'];
 
 // Mesma verificação de token do api/auth.js — duplicada de propósito para não
 // acoplar as duas funções (mexer numa não pode derrubar o login).
@@ -232,6 +233,24 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({error:'Formato inválido: esperado um array de obras'});
       await gravarObras(lista);
       return res.status(200).json({success:true, total:lista.length});
+    }
+
+    // Planejamento de equipes (Simular Obra Nova): rascunho de alocacao futura,
+    // nao mexe na obra real de ninguem.
+    if (body.action === 'carregar-planejamento') {
+      const a = await get(BLOB_PLANO, { access: 'private', useCache: false });
+      if (!a || a.statusCode !== 200) return res.status(200).json({plano:null});
+      return res.status(200).json({plano: JSON.parse(await new Response(a.stream).text())});
+    }
+
+    if (body.action === 'salvar-planejamento') {
+      const plano = body.plano;
+      if (!plano || typeof plano !== 'object' || !Array.isArray(plano.obras) || typeof plano.aloc !== 'object')
+        return res.status(400).json({error:'Formato inválido de planejamento'});
+      await put(BLOB_PLANO, JSON.stringify(plano), {
+        access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true
+      });
+      return res.status(200).json({success:true});
     }
 
     if (body.action === 'carregar-efetivo') {
