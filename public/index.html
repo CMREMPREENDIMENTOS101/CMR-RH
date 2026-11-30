@@ -7821,6 +7821,10 @@ function renderFaltasGrafico(dados){
     options:{indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false,
       layout:{padding:{right:112}},
       interaction:{mode:'index', axis:'y', intersect:false},
+      onClick:(ev,els)=>{ if(!els.length) return; const l=linhas[els[0].index]; if(!l) return;
+        fxFoco=(fxFoco===l.e.id)?null:l.e.id; renderFaltas();
+        const q=document.getElementById('fx-quadro'); if(q&&fxFoco!=null) q.scrollIntoView({behavior:'smooth',block:'start'}); },
+      onHover:(ev,els)=>{ ev.native&&ev.native.target&&(ev.native.target.style.cursor=els.length?'pointer':'default'); },
       scales:{
         x:CMRVIZ.eixoVal({stacked:true, ticks:{precision:0, color:apagada, padding:8},
            title:{display:true, text:'dias \u00fateis com relat\u00f3rio', color:apagada, font:{size:10.5}}}),
@@ -7851,6 +7855,7 @@ function renderFaltasGrafico(dados){
     +(nDesl?' '+nDesl+' j\u00e1 desligado'+(nDesl===1?'':'s')+' aparece'+(nDesl===1?'':'m')+' em cinza.':'');
 }
 
+var fxFoco=null;   // id do colaborador clicado no grafico (filtra o quadro)
 function fxPct(p){ return (p*100).toFixed(1).replace('.',',')+'%'; }
 
 function renderFaltas(){
@@ -7900,7 +7905,16 @@ function renderFaltas(){
     +uteis.map((iso,i)=>'<th'+cDia(iso,i)+' title="'+(fxDiaExtra(iso)?(PRESENCA_NOMES.feriados.includes(iso)?'Feriado':'Fim de semana')+(fxTemRelatorio(iso)?' com efetivo lan\u00e7ado \u2014 s\u00f3 conta presen\u00e7a, fora do %':' \u2014 sem efetivo'):(fxTemRelatorio(iso)?'Dia \u00fatil com relat\u00f3rio':'Dia \u00fatil sem relat\u00f3rio de nenhuma obra'))+'"'+'><b>'+iso.slice(8,10)+'</b><small>'+HX_SEMANA[fxData(iso).getDay()]+'</small></th>').join('')
     +'</tr></thead><tbody>';
 
-  linhas.forEach(l=>{
+  const focoL=fxFoco!=null?linhas.filter(l=>l.e.id===fxFoco):[];
+  if(fxFoco!=null&&!focoL.length) fxFoco=null;
+  if(fxFoco!=null){
+    const fl=focoL[0];
+    h='<div class="fx-foco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border);border-left:4px solid #c81b1b;border-radius:8px;background:var(--panel)">'
+      +'<span>Filtrado pelo gráfico: <b>'+esc(fl.e.nome)+'</b> · '+fl.faltas.length+' falta'+(fl.faltas.length===1?'':'s')
+      +(fl.faltas.length?' ('+fl.faltas.map(fxDM).join(', ')+')':'')+'</span>'
+      +'<button type="button" class="btn btn-sm" onclick="fxFoco=null;renderFaltas()">✕ Mostrar todos</button></div>'+h;
+  }
+  (fxFoco!=null?focoL:linhas).forEach(l=>{
     const g=(PRESENCA_NOMES.grafias[l.e.id]||[]).join(', ');
     h+='<tr><td class="fix c-nome" title="Grafias no WhatsApp: '+esc(g)+'">'
       +'<b>'+esc(l.e.nome)+'</b>'
