@@ -1483,6 +1483,7 @@ header .logo{perspective:700px}
 @media (prefers-reduced-motion:reduce){#logo-box,.logo-text,.sidebar-section,.sidebar-section::after{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.nav-item,.nav-item:hover,.nav-item .icon,.page-title,.page-subtitle,.page-title::after{animation:none!important;transition:none!important;transform:none!important}}
 </style>
+<style>@media(max-width:720px){.dc-aval-grid{grid-template-columns:1fr!important}}</style>
 </head>
 <body>
 
@@ -1702,6 +1703,10 @@ header .logo{perspective:700px}
   <div class="dash-mini-row" id="dash-cargos"></div>
 
   <div class="dash-charts">
+    <div class="dash-card dash-card-full">
+      <div class="dash-card-h"><span class="dash-card-t">Avaliação dos colaboradores</span><span class="dash-card-sub" id="dc-aval-sub">—</span></div>
+      <div id="dc-aval"></div>
+    </div>
     <div class="dash-card dash-card-wide">
       <div class="dash-card-h"><span class="dash-card-t">Massa salarial por obra</span><span class="dash-card-sub" id="dc-massa-sub">—</span></div>
       <div class="dash-cv"><canvas id="dc-massa"></canvas></div>
@@ -3575,6 +3580,54 @@ function updateDash() {
   updateContadores();
   renderAlertas();
   renderDashCharts();
+  try{ renderDashAval(); }catch(err){ console.error('aval',err); }
+}
+
+// Card de avaliacao: nota geral + criterios, e um bloco por funcao.
+// So entra na media quem tem pelo menos uma nota (ver mediaNotas).
+function renderDashAval(){
+  const box=document.getElementById('dc-aval'); if(!box) return;
+  const at=ativos();
+  const grupo=lista=>{
+    const av=lista.filter(e=>mediaNotas(e).n);
+    const media=av.length?av.reduce((t,e)=>t+mediaNotas(e).media,0)/av.length:0;
+    const crit=NOTA_CRITERIOS.map(([k,nome])=>{ const v=av.map(e=>Number((e.notas||{})[k])||0).filter(x=>x>0);
+      return {nome, n:v.length, m:v.length?v.reduce((a,b)=>a+b,0)/v.length:0}; }).filter(c=>c.n);
+    const melhor=av.slice().sort((a,b)=>mediaNotas(b).media-mediaNotas(a).media)[0];
+    return {av, total:lista.length, media, crit, melhor};
+  };
+  const cor=m=>m>=4?'#00875a':m>=3?'#b8860b':'#c81b1b';
+  const barras=crit=>crit.map(c=>'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0">'
+    +'<span style="width:92px;color:var(--muted)">'+esc(c.nome)+'</span>'
+    +'<span style="flex:1;height:7px;background:var(--border);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:'+(c.m/NOTA_MAX*100).toFixed(1)+'%;background:'+cor(c.m)+';border-radius:4px"></span></span>'
+    +'<b style="width:28px;text-align:right;font-family:\'DM Mono\',monospace">'+fmtNota(c.m)+'</b></div>').join('');
+  const g=grupo(at);
+  document.getElementById('dc-aval-sub').textContent=g.av.length+' de '+g.total+' avaliados · média geral '+fmtNota(g.media)+' ★';
+  if(!g.av.length){ box.innerHTML='<div style="color:var(--muted);padding:14px 0">Nenhum colaborador avaliado ainda. Avalie pela ficha do funcionário (estrelas).</div>'; return; }
+  const dist=[5,4,3,2,1].map(s=>({s, n:g.av.filter(e=>{ const m=mediaNotas(e).media; return m>=s-.5&&m<s+.5; }).length}));
+  const maxD=Math.max(1,...dist.map(d=>d.n));
+  const cargos={}; at.forEach(e=>{ const k=e.cargo||'Não informado'; (cargos[k]=cargos[k]||[]).push(e); });
+  const blocos=Object.entries(cargos).map(([k,l])=>({k,...grupo(l)})).sort((a,b)=>b.media-a.media||b.total-a.total);
+  box.innerHTML='<div style="display:grid;grid-template-columns:minmax(220px,280px) 1fr;gap:18px;align-items:start" class="dc-aval-grid">'
+    +'<div style="border:1px solid var(--border);border-top:3px solid #C8102E;border-radius:10px;padding:14px;text-align:center">'
+      +'<div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">Geral</div>'
+      +'<div style="font-size:42px;font-weight:700;line-height:1.1;color:'+cor(g.media)+'">'+fmtNota(g.media)+'</div>'
+      +estrelasHtml(g.media,20)
+      +'<div style="font-size:12px;color:var(--muted);margin:6px 0 10px">'+g.av.length+' de '+g.total+' avaliados ('+Math.round(g.av.length/g.total*100)+'%)</div>'
+      +dist.map(d=>'<div style="display:flex;align-items:center;gap:6px;font-size:11px;margin:2px 0"><span style="width:22px">'+d.s+'★</span>'
+        +'<span style="flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden"><span style="display:block;height:100%;width:'+(d.n/maxD*100)+'%;background:#C8102E"></span></span><span style="width:18px;text-align:right">'+d.n+'</span></div>').join('')
+      +'<div style="text-align:left;margin-top:12px;border-top:1px solid var(--border);padding-top:8px">'+barras(g.crit)+'</div>'
+    +'</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">'
+    +blocos.map(b=>'<div style="border:1px solid var(--border);border-left:4px solid '+(typeof kbCorCargo==='function'?kbCorCargo(b.k):'#C8102E')+';border-radius:10px;padding:12px">'
+      +'<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:13px;text-transform:uppercase;letter-spacing:.5px">'+esc(b.k)+'</b>'
+      +'<span style="font-size:22px;font-weight:700;color:'+(b.av.length?cor(b.media):'var(--muted)')+'">'+(b.av.length?fmtNota(b.media):'—')+'</span></div>'
+      +estrelasHtml(b.media,14)
+      +'<div style="font-size:11px;color:var(--muted);margin:4px 0 6px">'+b.av.length+' de '+b.total+' avaliado'+(b.total===1?'':'s')
+        +(b.melhor?' · destaque: '+esc(b.melhor.nome.split(' ')[0])+' ('+fmtNota(mediaNotas(b.melhor).media)+')':'')+'</div>'
+      +(b.av.length?barras(b.crit):'<div style="font-size:12px;color:var(--muted)">sem avaliação</div>')
+    +'</div>').join('')
+    +'</div></div>';
 }
 
 // Tira de cargos (quantos de cada função, com % do efetivo).
