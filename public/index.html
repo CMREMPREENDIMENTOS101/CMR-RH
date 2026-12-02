@@ -2401,6 +2401,11 @@ header .logo{perspective:700px}
     <div class="dash-card-h"><span class="dash-card-t">Resumo para o holerite · ponto × efetivo</span><span class="dash-card-sub">clique no nome para ver entrada e saída dia a dia</span></div>
     <div id="pt-tab" style="overflow-x:auto"></div>
   </div>
+  <div class="dash-card" style="margin-top:14px">
+    <div class="dash-card-h"><span class="dash-card-t">Estimativa da folha do mês</span><span class="dash-card-sub" id="pt-fo-sub">—</span></div>
+    <div id="pt-fo-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 12px"></div>
+    <div id="pt-fo" style="overflow-x:auto"></div>
+  </div>
   <div class="dash-card" style="margin-top:14px;display:none" id="pt-det-card">
     <div class="dash-card-h"><span class="dash-card-t" id="pt-det-t">—</span><button class="btn btn-sm" onclick="ptSel=null;renderPonto()">✕ Fechar</button></div>
     <div id="pt-det" style="overflow-x:auto"></div>
@@ -9888,6 +9893,7 @@ function renderPonto(){
       +'<td>'+ptHM(r.fh)+'</td><td>'+fmtBRL(r.vDesc)+'</td><td>'+(r.temDias?r.atrasos:'—')+'</td>'
       +'<td title="'+esc(r.divs.map(d=>fxDM(d.iso)+': '+d.t).join('\n'))+'" style="'+(r.divs.length?'color:#2563eb;font-weight:700':'')+'">'+(r.temDias?r.divs.length:'—')+'</td></tr>').join('')
     +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px">Valor HE = salário ÷ 220 × 1,5 (50%) ou × 2 (100%). Desconto = salário ÷ 30 × dias de falta + salário ÷ 220 × horas de falta. Estimativa sem DSR e reflexos — confira com a contabilidade. Azul = ponto diferente do efetivo lançado.</div>';
+  try{ ptFolha(D,rows,mesIso); }catch(e){ console.warn('[folha]',e); }
   // detalhe
   const card=document.getElementById('pt-det-card'), r=rows.find(x=>x.cpf===ptSel);
   if(!r){ card.style.display='none'; return; }
@@ -9909,6 +9915,55 @@ function renderPonto(){
         +'<td>'+efTxt(ef?ef.dias[iso]:null)+'</td>'
         +'<td style="text-align:left;font-family:inherit">'+esc(x.obs)+(div?' <span style="color:#2563eb">· '+div.t+'</span>':'')+'</td></tr>'; }).join('')
     +'</tbody></table>';
+}
+
+// Estimativa da folha: salario + bonus + adicional fora de PG + HE + DSR s/ HE
+// - faltas - DSR perdido - horas de falta. Valor bruto, antes de INSS/IRRF.
+function ptFolha(D,rows,mesIso){
+  const box=document.getElementById('pt-fo'); if(!box) return;
+  const ano=+mesIso.slice(0,4), mes=+mesIso.slice(5,7), nDias=new Date(ano,mes,0).getDate();
+  // feriados: dias marcados com F no PDF de qualquer funcionario
+  const fer=new Set();
+  Object.values(D.dias||{}).forEach(p=>p.linhas.forEach(x=>{ if(x.flag==='F') fer.add(+x.d); }));
+  let dsrDias=0; const semanaDe=d=>{ const dt=new Date(ano,mes-1,d); return Math.floor((d-1+new Date(ano,mes-1,1).getDay())/7); };
+  for(let d=1; d<=nDias; d++){ if(new Date(ano,mes-1,d).getDay()===0||fer.has(d)) dsrDias++; }
+  const uteis=nDias-dsrDias;
+  // obra atual de cada colaborador (kanban)
+  const obraDe={};
+  try{ colunasKanban().forEach(c=>colabsDaColuna(c).forEach(e=>{ obraDe[e.id]=c.obra; })); }catch(e){}
+  const linhas=rows.filter(r=>r.e&&!r.e.desligado).map(r=>{
+    const e=r.e, sal=valorSalario(e.sal), bonus=valorSalario(e.bonus), obra=obraDe[e.id];
+    const fora=obraForaPG(obra), adic=fora?sal*ADIC_FORA_PG:0;
+    const dsrHE=uteis?r.vHE/uteis*dsrDias:0;
+    const descDias=sal/30*r.fd;
+    // DSR perdido: uma semana com falta perde o domingo dela
+    const dd=(D.dias||{})[r.cpf];
+    let semFalta=0;
+    if(dd){ semFalta=new Set(dd.linhas.filter(x=>/^falta$/i.test(x.obs)).map(x=>semanaDe(+x.d))).size; }
+    else semFalta=Math.min(r.fd, Math.ceil(nDias/7));
+    const descDSR=sal/30*semFalta, descHoras=sal/220*r.fh/60;
+    const total=sal+bonus+adic+r.vHE+dsrHE-descDias-descDSR-descHoras;
+    return {nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,total};
+  }).sort((a,b)=>b.total-a.total);
+  const S=k=>linhas.reduce((t,l)=>t+l[k],0);
+  document.getElementById('pt-fo-sub').textContent=linhas.length+' ativos · '+uteis+' dias úteis e '+dsrDias+' domingos/feriados no mês';
+  const k=(v,l,c)=>'<div style="border:1px solid var(--border);border-top:3px solid '+c+';border-radius:8px;padding:10px"><div style="font-size:18px;font-weight:700">'+v+'</div><div style="font-size:11px;color:var(--muted)">'+l+'</div></div>';
+  document.getElementById('pt-fo-kpis').innerHTML=
+    k(fmtBRL(S('sal')),'salários base','#555')+k(fmtBRL(S('bonus')),'bônus','#555')+k(fmtBRL(S('adic')),'adicional 25% fora de PG','#2563eb')
+    +k(fmtBRL(S('he')+S('dsrHE')),'HE + DSR s/ HE','#b8860b')+k('−'+fmtBRL(S('descDias')+S('descDSR')+S('descHoras')),'faltas + DSR perdido','#c81b1b')
+    +k(fmtBRL(S('total')),'<b>folha bruta estimada</b>','#C8102E');
+  const td=v=>'<td>'+fmtBRL(v)+'</td>', tn=v=>'<td style="color:#c81b1b">'+(v?'−'+fmtBRL(v):'—')+'</td>';
+  box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:right"><th style="text-align:left">Colaborador</th><th style="text-align:left">Obra</th><th>Salário</th><th>Bônus</th><th>Adic. 25%</th><th>HE</th><th>DSR s/ HE</th><th>Faltas</th><th>DSR perdido</th><th>Horas falta</th><th>Total bruto</th></tr></thead><tbody>'
+    +linhas.map(l=>'<tr style="border-top:1px solid var(--border);text-align:right"><td style="text-align:left"><b>'+esc(l.nome)+'</b><br><small style="color:var(--muted)">'+esc(l.cargo||'')+'</small></td>'
+      +'<td style="text-align:left">'+esc(l.obra)+(l.fora?' <small style="color:#2563eb">fora PG</small>':'')+'</td>'
+      +td(l.sal)+td(l.bonus)+'<td>'+(l.adic?fmtBRL(l.adic):'—')+'</td>'+td(l.he)+td(l.dsrHE)+tn(l.descDias)
+      +'<td style="color:#c81b1b" title="'+l.semFalta+' semana(s) com falta">'+(l.descDSR?'−'+fmtBRL(l.descDSR):'—')+'</td>'+tn(l.descHoras)
+      +'<td><b>'+fmtBRL(l.total)+'</b></td></tr>').join('')
+    +'<tr style="border-top:2px solid var(--text);text-align:right;font-weight:700"><td colspan="2" style="text-align:left">Total</td>'
+      +td(S('sal'))+td(S('bonus'))+td(S('adic'))+td(S('he'))+td(S('dsrHE'))+tn(S('descDias'))+tn(S('descDSR'))+tn(S('descHoras'))+td(S('total'))+'</tr>'
+    +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5">Valor bruto, antes de INSS, IRRF, adiantamento e vales. '
+    +'DSR sobre HE = valor das HE ÷ dias úteis × domingos e feriados. DSR perdido = salário ÷ 30 por semana com falta injustificada (atestado, viagem e acordo não descontam). '
+    +'Adicional de 25% sobre o salário base para quem está alocado em obra fora de Ponta Grossa (cidade da obra na Alocação). Desligados ficam fora.</div>';
 }
 
 async function plCarregar(){
