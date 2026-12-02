@@ -9919,6 +9919,7 @@ function renderPonto(){
 
 // Estimativa da folha: salario + bonus + adicional fora de PG + HE + DSR s/ HE
 // - faltas - DSR perdido - horas de falta. Valor bruto, antes de INSS/IRRF.
+const PT_CAFE_DIA=9, PT_VA_MES=901.50;
 function ptFolha(D,rows,mesIso){
   const box=document.getElementById('pt-fo'); if(!box) return;
   const ano=+mesIso.slice(0,4), mes=+mesIso.slice(5,7), nDias=new Date(ano,mes,0).getDate();
@@ -9942,8 +9943,13 @@ function ptFolha(D,rows,mesIso){
     if(dd){ semFalta=new Set(dd.linhas.filter(x=>/^falta$/i.test(x.obs)).map(x=>semanaDe(+x.d))).size; }
     else semFalta=Math.min(r.fd, Math.ceil(nDias/7));
     const descDSR=sal/30*semFalta, descHoras=sal/220*r.fh/60;
-    const total=sal+bonus+adic+r.vHE+dsrHE-descDias-descDSR-descHoras;
-    return {nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,total};
+    // Vale cafe: R$ 9 por dia com batida (inclui sab/dom/feriado trabalhado).
+    // Vale alimentacao: R$ 901,50 proporcional aos dias uteis trabalhados.
+    const diasTrab=dd?dd.linhas.filter(x=>x.rE1).length:Math.max(0,uteis-r.fd);
+    const uteisTrab=Math.max(0,uteis-r.fd);
+    const cafe=PT_CAFE_DIA*diasTrab, va=uteis?PT_VA_MES*uteisTrab/uteis:0;
+    const total=sal+bonus+adic+r.vHE+dsrHE-descDias-descDSR-descHoras+cafe+va;
+    return {nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,cafe,va,diasTrab,uteisTrab,total};
   }).sort((a,b)=>b.total-a.total);
   const S=k=>linhas.reduce((t,l)=>t+l[k],0);
   document.getElementById('pt-fo-sub').textContent=linhas.length+' ativos · '+uteis+' dias úteis e '+dsrDias+' domingos/feriados no mês';
@@ -9951,17 +9957,20 @@ function ptFolha(D,rows,mesIso){
   document.getElementById('pt-fo-kpis').innerHTML=
     k(fmtBRL(S('sal')),'salários base','#555')+k(fmtBRL(S('bonus')),'bônus','#555')+k(fmtBRL(S('adic')),'adicional 25% fora de PG','#2563eb')
     +k(fmtBRL(S('he')+S('dsrHE')),'HE + DSR s/ HE','#b8860b')+k('−'+fmtBRL(S('descDias')+S('descDSR')+S('descHoras')),'faltas + DSR perdido','#c81b1b')
-    +k(fmtBRL(S('total')),'<b>folha bruta estimada</b>','#C8102E');
+    +k(fmtBRL(S('cafe')),'vale café (R$ 9/dia)','#7c4a1e')+k(fmtBRL(S('va')),'vale alimentação','#00875a')
+    +k(fmtBRL(S('total')),'<b>folha estimada</b>','#C8102E');
   const td=v=>'<td>'+fmtBRL(v)+'</td>', tn=v=>'<td style="color:#c81b1b">'+(v?'−'+fmtBRL(v):'—')+'</td>';
-  box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:right"><th style="text-align:left">Colaborador</th><th style="text-align:left">Obra</th><th>Salário</th><th>Bônus</th><th>Adic. 25%</th><th>HE</th><th>DSR s/ HE</th><th>Faltas</th><th>DSR perdido</th><th>Horas falta</th><th>Total bruto</th></tr></thead><tbody>'
+  box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:right"><th style="text-align:left">Colaborador</th><th style="text-align:left">Obra</th><th>Salário</th><th>Bônus</th><th>Adic. 25%</th><th>HE</th><th>DSR s/ HE</th><th>Faltas</th><th>DSR perdido</th><th>Horas falta</th><th>Vale café</th><th>Vale alim.</th><th>Total</th></tr></thead><tbody>'
     +linhas.map(l=>'<tr style="border-top:1px solid var(--border);text-align:right"><td style="text-align:left"><b>'+esc(l.nome)+'</b><br><small style="color:var(--muted)">'+esc(l.cargo||'')+'</small></td>'
       +'<td style="text-align:left">'+esc(l.obra)+(l.fora?' <small style="color:#2563eb">fora PG</small>':'')+'</td>'
       +td(l.sal)+td(l.bonus)+'<td>'+(l.adic?fmtBRL(l.adic):'—')+'</td>'+td(l.he)+td(l.dsrHE)+tn(l.descDias)
       +'<td style="color:#c81b1b" title="'+l.semFalta+' semana(s) com falta">'+(l.descDSR?'−'+fmtBRL(l.descDSR):'—')+'</td>'+tn(l.descHoras)
+      +'<td title="'+l.diasTrab+' dias trabalhados">'+fmtBRL(l.cafe)+'</td><td title="'+l.uteisTrab+' de '+uteis+' dias úteis">'+fmtBRL(l.va)+'</td>'
       +'<td><b>'+fmtBRL(l.total)+'</b></td></tr>').join('')
     +'<tr style="border-top:2px solid var(--text);text-align:right;font-weight:700"><td colspan="2" style="text-align:left">Total</td>'
-      +td(S('sal'))+td(S('bonus'))+td(S('adic'))+td(S('he'))+td(S('dsrHE'))+tn(S('descDias'))+tn(S('descDSR'))+tn(S('descHoras'))+td(S('total'))+'</tr>'
-    +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5">Valor bruto, antes de INSS, IRRF, adiantamento e vales. '
+      +td(S('sal'))+td(S('bonus'))+td(S('adic'))+td(S('he'))+td(S('dsrHE'))+tn(S('descDias'))+tn(S('descDSR'))+tn(S('descHoras'))+td(S('cafe'))+td(S('va'))+td(S('total'))+'</tr>'
+    +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5">Antes de INSS, IRRF e adiantamento. Vale café = R$ 9,00 × dias com batida no ponto (inclui sábado/domingo/feriado trabalhado). '
+    +'Vale alimentação = R$ 901,50 × dias úteis trabalhados ÷ '+uteis+' dias úteis do mês (dias úteis menos faltas). '
     +'DSR sobre HE = valor das HE ÷ dias úteis × domingos e feriados. DSR perdido = salário ÷ 30 por semana com falta injustificada (atestado, viagem e acordo não descontam). '
     +'Adicional de 25% sobre o salário base para quem está alocado em obra fora de Ponta Grossa (cidade da obra na Alocação). Desligados ficam fora.</div>';
 }
