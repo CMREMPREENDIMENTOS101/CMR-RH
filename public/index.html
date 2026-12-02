@@ -2995,7 +2995,7 @@ function showPage(id, el) {
   if (id === 'uniforme') { populateUniSel(); buildUniPicker(); renderUni(); }
   if (id === 'obras') { renderKanban(); }
   if (id === 'simular') { renderSim(); }
-  if (id === 'ponto') { ptCarregar().then(renderPonto); }
+  if (id === 'ponto') { Promise.all([ptCarregar(),(typeof hoCarregado!=='undefined'&&!hoCarregado)?carregarHolerites():null]).then(renderPonto); }
   if (id === 'hist') { renderHistorico(); }
   if (id === 'holerites') { renderHolerites(); }
   if (id === 'usuarios') { acMontarConvite(); loadUsers(); }
@@ -9949,7 +9949,8 @@ function ptFolha(D,rows,mesIso){
     const uteisTrab=Math.max(0,uteis-r.fd);
     const cafe=PT_CAFE_DIA*diasTrab, va=uteis?PT_VA_MES*uteisTrab/uteis:0;
     const total=sal+bonus+adic+r.vHE+dsrHE-descDias-descDSR-descHoras+cafe+va;
-    return {nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,cafe,va,diasTrab,uteisTrab,total};
+    return {e,r,nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,cafe,va,diasTrab,uteisTrab,total,
+      hH50:r.h50/60, hH100:r.h100/60, hFaltas:r.fd*220/30+r.fh/60, hDsr:semFalta*220/30};
   }).sort((a,b)=>b.total-a.total);
   const S=k=>linhas.reduce((t,l)=>t+l[k],0);
   document.getElementById('pt-fo-sub').textContent=linhas.length+' ativos · '+uteis+' dias úteis e '+dsrDias+' domingos/feriados no mês';
@@ -9973,6 +9974,87 @@ function ptFolha(D,rows,mesIso){
     +'Vale alimentação = R$ 901,50 × dias úteis trabalhados ÷ '+uteis+' dias úteis do mês (dias úteis menos faltas). '
     +'DSR sobre HE = valor das HE ÷ dias úteis × domingos e feriados. DSR perdido = salário ÷ 30 por semana com falta injustificada (atestado, viagem e acordo não descontam). '
     +'Adicional de 25% sobre o salário base para quem está alocado em obra fora de Ponta Grossa (cidade da obra na Alocação). Desligados ficam fora.</div>';
+  ptLinhasFolha=linhas; ptCompMes=mesIso;
+  ptConfronto(linhas,mesIso);
+}
+
+// ---------- Confronto Folha Ponto x Holerite ----------
+let ptLinhasFolha=[], ptCompMes='';
+// Linhas do holerite de uma competencia, sem mexer na tela de holerites.
+function ptHoLinhas(comp){
+  if(typeof HO_DADOS==='undefined'||!HO_DADOS||!HO_DADOS.competencias) return null;
+  const bk={m:hoMes,e:hoEdit,a:hoAuto,s:hoSujo};
+  try{
+    hoMes=comp;
+    hoEdit=JSON.parse(JSON.stringify(((HO_DADOS.competencias[comp]||{}).linhas)||{}));
+    hoAuto=hoFaltasDoEfetivo(comp);
+    const m={}; hoLinhas().forEach(l=>{ m[l.e.id]=l; }); return m;
+  }finally{ hoMes=bk.m; hoEdit=bk.e; hoAuto=bk.a; hoSujo=bk.s; }
+}
+function ptConfronto(linhas,comp){
+  let box=document.getElementById('pt-cf');
+  if(!box){ const fo=document.getElementById('pt-fo'); if(!fo) return;
+    const card=document.createElement('div'); card.className='dash-card'; card.style.marginTop='14px';
+    card.innerHTML='<div class="dash-card-h"><span class="dash-card-t">Confronto Folha Ponto × Holerite</span><span class="dash-card-sub" id="pt-cf-sub">—</span></div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:2px 0 10px"><button class="btn btn-primary" onclick="ptAplicarHolerite()">⇄ Aplicar ponto no holerite</button>'
+      +'<label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="pt-cf-so" onchange="ptConfronto(ptLinhasFolha,ptCompMes)"> só com diferença</label></div>'
+      +'<div id="pt-cf" style="overflow-x:auto"></div>';
+    fo.parentNode.parentNode.insertBefore(card, fo.parentNode.nextSibling);
+    box=document.getElementById('pt-cf'); }
+  const H=ptHoLinhas(comp);
+  if(!H){ box.innerHTML='<div style="color:var(--muted);padding:10px">Holerites ainda não carregados.</div>'; return; }
+  const salvo=!!(HO_DADOS.competencias[comp]||{}).linhas;
+  const hm=v=>ptHM(v*60), rs=v=>fmtBRL(v);
+  const itens=l=>{ const h=H[l.e.id]; if(!h) return null; return [
+    ['HE 50% (h)', l.hH50, h.he50, hm],
+    ['HE 100% (h)', l.hH100, h.he100, hm],
+    ['Faltas (h)', l.hFaltas, h.faltas, hm],
+    ['DSR perdido (h)', l.hDsr, h.dsrHoras, hm],
+    ['Salário', l.sal, h.sal, rs],
+    ['Bônus', l.bonus, h.bon, rs],
+    ['Desc. faltas + DSR', l.descDias+l.descDSR+l.descHoras, h.desc+h.dsrFaltas, rs],
+    ['Vale alimentação', l.va, h.va, rs],
+    ['Vale café', l.cafe, h.vc, rs]
+  ]; };
+  let nDif=0, nOk=0; const soDif=!!(document.getElementById('pt-cf-so')||{}).checked;
+  const blocos=linhas.map(l=>{
+    const it=itens(l);
+    if(!it){ nDif++; return '<tr><td colspan="4" style="color:#c81b1b;padding:6px 0">'+esc(l.nome)+' — não está no holerite deste mês</td></tr>'; }
+    const rowsH=it.map(([rot,p,h,fmt])=>{ const d=p-h, ok=Math.abs(d)<(fmt===hm?0.02:0.01); if(ok) nOk++; else nDif++;
+      if(soDif&&ok) return '';
+      return '<tr style="text-align:right'+(ok?'':';background:rgba(200,16,46,.07)')+'"><td style="text-align:left;padding-left:14px;color:var(--muted)">'+rot+'</td><td>'+fmt(p)+'</td><td>'+fmt(h)+'</td>'
+        +'<td style="font-weight:700;color:'+(ok?'#00875a':'#c81b1b')+'">'+(ok?'✓ 0':(d>0?'+':'−')+fmt(Math.abs(d)))+'</td></tr>'; }).join('');
+    if(!rowsH) return '';
+    return '<tr style="border-top:2px solid var(--border)"><td colspan="4" style="padding-top:8px"><b>'+esc(l.nome)+'</b>'
+      +(l.adic?' <small style="color:#2563eb">· adicional 25% '+fmtBRL(l.adic)+' (não existe no holerite)</small>':'')+'</td></tr>'+rowsH;
+  }).join('');
+  document.getElementById('pt-cf-sub').textContent=(salvo?'medição salva':'medição não salva — holerite no automático')+' · '+nOk+' itens batem · '+nDif+' com diferença';
+  box.innerHTML=(nDif===0
+      ?'<div style="padding:8px 12px;border-radius:8px;background:rgba(0,135,90,.1);color:#00875a;font-weight:700;margin-bottom:8px">✓ Erro 0 — ponto e holerite batem em todos os itens</div>'
+      :'<div style="padding:8px 12px;border-radius:8px;background:rgba(200,16,46,.08);color:#c81b1b;font-weight:700;margin-bottom:8px">'+nDif+' diferença(s). Use “Aplicar ponto no holerite” para levar HE, faltas, DSR e vales do ponto para a medição.</div>')
+    +'<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:right"><th style="text-align:left">Item</th><th>Folha Ponto</th><th>Holerite</th><th>Diferença</th></tr></thead><tbody>'+blocos+'</tbody></table>'
+    +'<div style="font-size:11px;color:var(--muted);margin-top:8px">Horas no padrão do holerite: 1 dia = 220 ÷ 30 = 7,33 h. '
+    +'O holerite não lança o adicional de 25% nem o DSR sobre HE (lá a HE é só informativa), por isso esses dois não entram no confronto.</div>';
+}
+// Grava na medicao do holerite os valores do ponto (HE, faltas, DSR, VA, vale cafe).
+async function ptAplicarHolerite(){
+  const comp=ptCompMes, linhas=ptLinhasFolha;
+  if(!comp||!linhas.length) return;
+  if(!confirm('Levar para a medição de '+hoRotMes(comp)+' as HE, faltas, DSR, vale alimentação e vale café do ponto de '+linhas.length+' colaboradores? Adiantamento, VT, descontos e 13º ficam como estão.')) return;
+  const r2=v=>Math.round(v*100)/100;
+  const ed=JSON.parse(JSON.stringify(((HO_DADOS.competencias[comp]||{}).linhas)||{}));
+  linhas.forEach(l=>{ const x=ed[l.e.id]=ed[l.e.id]||{};
+    x.he50=r2(l.hH50); x.he100=r2(l.hH100); x.faltas=r2(l.hFaltas); x.dsr=r2(l.hDsr); x.va=r2(l.va); x.vc=r2(l.cafe); });
+  try{
+    let resumoObras=null;
+    const bk={m:hoMes,e:hoEdit,a:hoAuto}; hoMes=comp; hoEdit=ed; hoAuto=hoFaltasDoEfetivo(comp);
+    try{ resumoObras=hoResumoObras(); }catch(e){} finally{ hoMes=bk.m; hoEdit=bk.e; hoAuto=bk.a; }
+    const r=await chamarDados({action:'salvar-holerites', competencia:comp, dados:{linhas:ed, resumoObras}});
+    HO_DADOS=r.holerites||HO_DADOS;
+    if(hoMes===comp){ hoEdit=JSON.parse(JSON.stringify(ed)); hoSujo=false; }
+    if(typeof showToast==='function') showToast('Medição de '+hoRotMes(comp)+' atualizada com o ponto');
+    renderPonto();
+  }catch(e){ alert('Não foi possível salvar no holerite: '+e.message); }
 }
 
 async function plCarregar(){
