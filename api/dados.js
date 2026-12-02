@@ -253,6 +253,23 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({success:true});
     }
 
+    // Folha ponto: eventos do TXT e batidas do PDF, por competencia (AAAAMM).
+    if (body.action === 'carregar-ponto') {
+      const a = await get('cmr-rh-ponto.json', { access: 'private', useCache: false });
+      if (!a || a.statusCode !== 200) return res.status(200).json({ponto:{}});
+      return res.status(200).json({ponto: JSON.parse(await new Response(a.stream).text())});
+    }
+
+    if (body.action === 'salvar-ponto') {
+      const ponto = body.ponto;
+      if (!ponto || typeof ponto !== 'object' || Array.isArray(ponto))
+        return res.status(400).json({error:'Formato inválido de ponto'});
+      await put('cmr-rh-ponto.json', JSON.stringify(ponto), {
+        access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true
+      });
+      return res.status(200).json({success:true});
+    }
+
     if (body.action === 'carregar-efetivo') {
       const efetivo = await lerEfetivo();
       return res.status(200).json({efetivo});

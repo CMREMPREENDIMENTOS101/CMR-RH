@@ -1630,6 +1630,7 @@ header .logo{perspective:700px}
   <div class="nav-item" onclick="showPage('simular',this)"><span class="icon">◫</span>Simular Obra Nova</div>
   <div class="nav-item" onclick="showPage('hist',this)"><span class="icon">▤</span>Histórico de Efetivo<span class="nav-count" id="cnt-hx">0</span></div>
   <div class="nav-item" onclick="showPage('holerites',this)"><span class="icon">$</span>Holerites<span class="nav-count" id="cnt-ho">0</span></div>
+  <div class="nav-item" onclick="showPage('ponto',this)"><span class="icon">◷</span>Folha Ponto</div>
   <div class="sidebar-section">Documentos</div>
   <div class="nav-item" onclick="showPage('contratos',this)"><span class="icon">◈</span>Contratos<span class="nav-count" id="cnt-ct">8</span></div>
   <div class="nav-item" onclick="showPage('fichas',this)"><span class="icon">◇</span>Fichas Cadastro<span class="nav-count" id="cnt-fi">8</span></div>
@@ -2379,6 +2380,33 @@ header .logo{perspective:700px}
 </div>
 
 <!-- SIMULADOR DE OBRA NOVA -->
+<div class="page" id="page-ponto">
+  <div class="page-header">
+    <div><div class="page-title">Folha Ponto</div><div class="page-subtitle" id="pt-sub">Importe o TXT de eventos e o PDF do relatório de horas extras</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="form-select" id="pt-mes" onchange="ptMesAtual=this.value;renderPonto()" style="min-width:150px"></select>
+      <label class="btn btn-secondary" style="cursor:pointer">⇪ TXT eventos<input type="file" accept=".txt,text/plain" style="display:none" onchange="ptImportTxt(this.files[0]);this.value=''"></label>
+      <label class="btn btn-secondary" style="cursor:pointer">⇪ PDF horários<input type="file" accept="application/pdf" style="display:none" onchange="ptImportPdf(this.files[0]);this.value=''"></label>
+      <button class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>
+    </div>
+  </div>
+  <div id="pt-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px"></div>
+  <div class="dash-charts">
+    <div class="dash-card dash-card-full">
+      <div class="dash-card-h"><span class="dash-card-t">Horas extras e faltas por colaborador</span><span class="dash-card-sub" id="pt-g-sub">—</span></div>
+      <div class="dash-cv" id="pt-g-area" style="height:300px"><canvas id="pt-g"></canvas></div>
+    </div>
+  </div>
+  <div class="dash-card" style="margin-top:14px">
+    <div class="dash-card-h"><span class="dash-card-t">Resumo para o holerite · ponto × efetivo</span><span class="dash-card-sub">clique no nome para ver entrada e saída dia a dia</span></div>
+    <div id="pt-tab" style="overflow-x:auto"></div>
+  </div>
+  <div class="dash-card" style="margin-top:14px;display:none" id="pt-det-card">
+    <div class="dash-card-h"><span class="dash-card-t" id="pt-det-t">—</span><button class="btn btn-sm" onclick="ptSel=null;renderPonto()">✕ Fechar</button></div>
+    <div id="pt-det" style="overflow-x:auto"></div>
+  </div>
+</div>
+
 <div class="page" id="page-simular">
   <div class="page-header">
     <div><div class="page-title">Simular Obra Nova</div><div class="page-subtitle" id="sim-sub">Selecione os colaboradores, informe o período e o tipo de obra</div></div>
@@ -2962,6 +2990,7 @@ function showPage(id, el) {
   if (id === 'uniforme') { populateUniSel(); buildUniPicker(); renderUni(); }
   if (id === 'obras') { renderKanban(); }
   if (id === 'simular') { renderSim(); }
+  if (id === 'ponto') { ptCarregar().then(renderPonto); }
   if (id === 'hist') { renderHistorico(); }
   if (id === 'holerites') { renderHolerites(); }
   if (id === 'usuarios') { acMontarConvite(); loadUsers(); }
@@ -9708,6 +9737,178 @@ function simAdicionais(){
 // chave = nome da obra real, 'plan:<id>' para planejada ou '' (disponivel).
 // Quem nao esta em PL.aloc fica na obra real do cadastro.
 let PL={obras:[],aloc:{}}, plCarregado=false, plSujo=false, plArrastando=null;
+// ===================== FOLHA PONTO =====================
+// PT[comp] = {ev:{cpf:{mat,h50,h100,fh,fd}}, dias:{cpf:{nome,cargo,mat,linhas:[...]}}}
+// comp = 'AAAAMM'. Minutos guardados como inteiro.
+let PT={}, ptCarregado=false, ptSel=null, ptChart=null;
+const ptDig=s=>String(s||'').replace(/\D/g,'');
+const ptMin=s=>{ s=String(s||'').trim(); const m=s.match(/^(\d+):(\d\d)$/); return m?(+m[1])*60+(+m[2]):0; };
+const ptHM=m=>{ m=Math.round(m||0); const neg=m<0; m=Math.abs(m); return (neg?'-':'')+Math.floor(m/60)+':'+String(m%60).padStart(2,'0'); };
+async function ptCarregar(){
+  if(ptCarregado) return; ptCarregado=true;
+  try{ const r=await chamarDados({action:'carregar-ponto'}); PT=r.ponto||{}; }catch(e){ console.warn('[ponto]',e); }
+}
+async function ptSalvar(){
+  try{ await chamarDados({action:'salvar-ponto',ponto:PT}); showToast&&showToast('Folha ponto salva'); }
+  catch(e){ alert('Não foi possível salvar a folha ponto: '+e.message); }
+}
+function ptEmp(cpf,mat){
+  const c=ptDig(cpf);
+  return EMP.find(e=>c&&ptDig(e.cpf)===c) || null;
+}
+async function ptImportTxt(f){
+  if(!f) return;
+  const txt=await f.text(); let n=0, comp='';
+  txt.split(/\r?\n/).forEach(l=>{
+    const p=l.split(';'); if(p.length<7) return;
+    const mat=String(+p[1]||''), c=p[2].trim(), tipo=p[3].trim(), val=p[5].trim(), cpf=ptDig(p[6]);
+    if(!/^\d{6}$/.test(c)||!cpf) return;
+    comp=c; PT[c]=PT[c]||{ev:{},dias:{}};
+    const r=PT[c].ev[cpf]=PT[c].ev[cpf]||{mat,h50:0,h100:0,fh:0,fd:0};
+    if(mat) r.mat=mat;
+    if(tipo==='000000150') r.h50=ptMin(val);
+    else if(tipo==='000000200') r.h100=ptMin(val);
+    else if(/^Falta hor/i.test(tipo)) r.fh=ptMin(val);
+    else if(/^Falta/i.test(tipo)) r.fd=parseInt(val,10)||0;
+    n++;
+  });
+  if(!n){ alert('Nenhum evento reconhecido no TXT.'); return; }
+  await ptSalvar(); ptMesAtual=comp; renderPonto();
+}
+// PDF do TopPonto: uma pagina por funcionario. Agrupa o texto por linha (y)
+// e le as linhas que comecam com dd/mm.
+async function ptImportPdf(f){
+  if(!f) return;
+  try{
+    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+    let comp='', nFunc=0;
+    for(let p=1;p<=pdf.numPages;p++){
+      const pg=await pdf.getPage(p), tc=await pg.getTextContent();
+      const rows={};
+      tc.items.forEach(it=>{ if(!it.str.trim()) return; const y=Math.round(it.transform[5]/2); (rows[y]=rows[y]||[]).push(it); });
+      const linhas=Object.keys(rows).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str.trim()).join(' ').replace(/\s+/g,' '));
+      const tudo=linhas.join('\n');
+      const cpfM=tudo.match(/CPF:\s*([\d.\-]{11,14})/); if(!cpfM) continue;
+      const cpf=ptDig(cpfM[1]);
+      const per=tudo.match(/(\d\d)\/(\d\d)\/(\d{4})\s*at[ée]\s*(\d\d)\/(\d\d)\/(\d{4})/);
+      if(per) comp=per[3]+per[2];
+      const nomeM=tudo.match(/Funcion[áa]rio:\s*(.+?)(?:\s+Matr[íi]cula|\n|$)/);
+      const cargoM=tudo.match(/Cargo:\s*([^\n]*?)(?:\s+(?:PIS|CPF)|\n|$)/);
+      const matM=tudo.match(/Matr[íi]cula:\s*(\d+)/);
+      const dias=[];
+      linhas.forEach(l=>{
+        const m=l.match(/^(\d\d)\/(\d\d)\s+(\S+?)\.?\s+(F|#|Ab|A|C|M)?\s*(.*)$/); if(!m) return;
+        const resto=m[5].split(' '); const hs=[]; let i=0;
+        while(i<resto.length&&hs.length<13&&/^(--:--|\d{2,3}:\d\d)$/.test(resto[i])){ hs.push(resto[i]); i++; }
+        const obs=resto.slice(i).join(' ').replace(/^[\d,]+%\s*/,'').trim();
+        const v=x=>x&&x!=='--:--'?x:'';
+        dias.push({d:m[1],sem:m[3],flag:m[4]||'',tE1:v(hs[0]),tS1:v(hs[1]),tE2:v(hs[2]),tS2:v(hs[3]),
+          rE1:v(hs[4]),rS1:v(hs[5]),rE2:v(hs[6]),rS2:v(hs[7]),ext:ptMin(hs[8]),obs});
+      });
+      if(!comp||!dias.length) continue;
+      PT[comp]=PT[comp]||{ev:{},dias:{}};
+      PT[comp].dias[cpf]={nome:nomeM?nomeM[1].trim():'',cargo:cargoM?cargoM[1].trim():'',mat:matM?matM[1]:'',linhas:dias};
+      nFunc++;
+    }
+    if(!nFunc){ alert('Não reconheci nenhum funcionário no PDF.'); return; }
+    await ptSalvar(); ptMesAtual=comp; renderPonto();
+    showToast&&showToast(nFunc+' funcionários importados do PDF');
+  }catch(e){ console.error(e); alert('Erro ao ler o PDF: '+e.message); }
+}
+let ptMesAtual='';
+function ptAtrasoMin(d){ return d.tE1&&d.rE1?Math.max(0,ptMin(d.rE1)-ptMin(d.tE1)):0; }
+function renderPonto(){
+  const sel=document.getElementById('pt-mes'); if(!sel) return;
+  const comps=Object.keys(PT).sort().reverse();
+  if(!ptMesAtual||!PT[ptMesAtual]) ptMesAtual=sel.value&&PT[sel.value]?sel.value:(comps[0]||'');
+  if(sel.value&&PT[sel.value]&&sel.value!==ptMesAtual&&document.activeElement===sel) ptMesAtual=sel.value;
+  sel.innerHTML=comps.map(c=>'<option value="'+c+'"'+(c===ptMesAtual?' selected':'')+'>'+MESES[+c.slice(4)-1]+'/'+c.slice(0,4)+'</option>').join('')||'<option value="">Sem dados</option>';
+  const kp=document.getElementById('pt-kpis'), tab=document.getElementById('pt-tab');
+  const D=PT[ptMesAtual];
+  if(!D){ kp.innerHTML=''; tab.innerHTML='<div style="color:var(--muted);padding:14px">Importe o TXT de eventos (e o PDF de horários) para começar.</div>';
+    document.getElementById('pt-det-card').style.display='none'; return; }
+  const mesIso=ptMesAtual.slice(0,4)+'-'+ptMesAtual.slice(4);
+  // efetivo do mes: status por pessoa e dia
+  let efe={}; try{ faltasCalcular(mesIso).linhas.forEach(l=>{ efe[l.e.id]=l; }); }catch(e){}
+  const cpfs=[...new Set([...Object.keys(D.ev||{}),...Object.keys(D.dias||{})])];
+  const rows=cpfs.map(cpf=>{
+    const ev=(D.ev||{})[cpf]||{}, dd=(D.dias||{})[cpf], e=ptEmp(cpf);
+    const nome=e?e.nome:(dd&&dd.nome)||('CPF '+cpf);
+    const sal=e?valorSalario(e.sal):0, vh=sal/220;
+    const h50=ev.h50||0, h100=ev.h100||0, fh=ev.fh||0, fd=ev.fd||0;
+    const vHE=vh*1.5*h50/60+vh*2*h100/60, vDesc=sal/30*fd+vh*fh/60;
+    let atrasos=0, divs=[], efF=0;
+    const ef=e?efe[e.id]:null;
+    if(ef) efF=ef.faltas.filter(d=>d.slice(0,7)===mesIso).length;
+    if(dd) dd.linhas.forEach(x=>{
+      if(ptAtrasoMin(x)>10) atrasos++;
+      const iso=mesIso+'-'+x.d, st=ef?ef.dias[iso]:null;
+      const bateu=!!x.rE1, folga=/atestado|viagem|acordo|folga/i.test(x.obs);
+      const efP=st&&(st==='P'||st==='PX'||st==='PC'), efFa=st&&(st==='FA'||st==='FC'||String(st).startsWith('F:'));
+      if(bateu&&efFa) divs.push({iso,t:'ponto presente, efetivo falta'});
+      else if(!bateu&&efP&&!folga&&!/F/.test(x.flag)) divs.push({iso,t:'efetivo presente, sem ponto'});
+    });
+    return {cpf,e,nome,cargo:e?e.cargo:(dd&&dd.cargo)||'',mat:ev.mat||(dd&&dd.mat)||'',h50,h100,fh,fd,vHE,vDesc,atrasos,divs,efF,temDias:!!dd};
+  }).sort((a,b)=>(b.h50+b.h100)-(a.h50+a.h100));
+  const soma=k=>rows.reduce((t,r)=>t+r[k],0);
+  const semCad=rows.filter(r=>!r.e).length;
+  document.getElementById('pt-sub').textContent=MESES[+ptMesAtual.slice(4)-1]+'/'+ptMesAtual.slice(0,4)+' · '+rows.length+' funcionários no ponto'+(semCad?' · '+semCad+' sem cadastro (CPF não encontrado)':'');
+  const k=(v,l,c)=>'<div class="dash-kpi" style="padding:14px;cursor:default'+(c?';border-left:4px solid '+c:'')+'"><div class="dash-kpi-num" style="font-size:26px">'+v+'</div><div class="dash-kpi-lab">'+l+'</div></div>';
+  kp.innerHTML=k(ptHM(soma('h50')),'HE 50% (horas)','#b8860b')+k(ptHM(soma('h100')),'HE 100% (horas)','#C8102E')
+    +k(fmtBRL(soma('vHE')),'valor estimado de HE','#00875a')+k(soma('fd'),'dias de falta (ponto)','#c81b1b')
+    +k(ptHM(soma('fh')),'horas de falta/atraso','#c81b1b')+k(fmtBRL(soma('vDesc')),'desconto estimado','#555')
+    +k(rows.reduce((t,r)=>t+r.divs.length,0),'divergências ponto × efetivo','#2563eb');
+  // grafico
+  try{
+    if(ptChart){ ptChart.destroy(); ptChart=null; }
+    const area=document.getElementById('pt-g-area'); area.style.height=(rows.length*22+80)+'px';
+    if(!document.getElementById('pt-g')) area.innerHTML='<canvas id="pt-g"></canvas>';
+    const nm=rows.map(r=>r.nome.split(' ').slice(0,2).join(' '));
+    ptChart=new Chart(document.getElementById('pt-g'),{type:'bar',
+      data:{labels:nm,datasets:[
+        {label:'HE 50%',data:rows.map(r=>+(r.h50/60).toFixed(2)),backgroundColor:'#d4a017',stack:'he'},
+        {label:'HE 100%',data:rows.map(r=>+(r.h100/60).toFixed(2)),backgroundColor:'#C8102E',stack:'he'},
+        {label:'Horas de falta',data:rows.map(r=>+(r.fh/60+r.fd*8.8).toFixed(2)),backgroundColor:'#6b7280',stack:'fa'}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
+        onClick:(ev,els)=>{ if(els.length){ ptSel=rows[els[0].index].cpf; renderPonto(); document.getElementById('pt-det-card').scrollIntoView({behavior:'smooth'}); } },
+        scales:{x:{stacked:true,title:{display:true,text:'horas (falta em dias × 8,8h)'}},y:{stacked:true,ticks:{autoSkip:false,font:{size:11}}}},
+        plugins:{tooltip:{callbacks:{label:it=>' '+it.dataset.label+': '+ptHM(it.raw*60)}}}}});
+    document.getElementById('pt-g-sub').textContent='HE 50% '+ptHM(soma('h50'))+' · HE 100% '+ptHM(soma('h100'));
+  }catch(e){ console.warn(e); }
+  // tabela
+  tab.innerHTML='<table class="ho-tab" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:right">'
+    +'<th style="text-align:left">Colaborador</th><th>Matr.</th><th>HE 50%</th><th>HE 100%</th><th>Valor HE</th><th>Faltas (dias)</th><th>Falta efetivo</th><th>Horas falta</th><th>Desconto</th><th>Atrasos &gt;10min</th><th>Divergências</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr style="border-top:1px solid var(--border);text-align:right'+(ptSel===r.cpf?';background:rgba(200,16,46,.07)':'')+'">'
+      +'<td style="text-align:left;cursor:pointer" onclick="ptSel=\''+r.cpf+'\';renderPonto()"><b>'+esc(r.nome)+'</b><br><small style="color:var(--muted)">'+esc(r.cargo||'—')+(r.e?'':' · <span style="color:#c81b1b">sem cadastro</span>')+'</small></td>'
+      +'<td>'+esc(r.mat)+'</td><td>'+ptHM(r.h50)+'</td><td>'+ptHM(r.h100)+'</td><td>'+fmtBRL(r.vHE)+'</td>'
+      +'<td style="'+(r.fd?'color:#c81b1b;font-weight:700':'')+'">'+r.fd+'</td>'
+      +'<td style="'+(r.e&&r.efF!==r.fd?'color:#2563eb;font-weight:700':'')+'" title="faltas no histórico de efetivo">'+(r.e?r.efF:'—')+'</td>'
+      +'<td>'+ptHM(r.fh)+'</td><td>'+fmtBRL(r.vDesc)+'</td><td>'+(r.temDias?r.atrasos:'—')+'</td>'
+      +'<td title="'+esc(r.divs.map(d=>fxDM(d.iso)+': '+d.t).join('\n'))+'" style="'+(r.divs.length?'color:#2563eb;font-weight:700':'')+'">'+(r.temDias?r.divs.length:'—')+'</td></tr>').join('')
+    +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px">Valor HE = salário ÷ 220 × 1,5 (50%) ou × 2 (100%). Desconto = salário ÷ 30 × dias de falta + salário ÷ 220 × horas de falta. Estimativa sem DSR e reflexos — confira com a contabilidade. Azul = ponto diferente do efetivo lançado.</div>';
+  // detalhe
+  const card=document.getElementById('pt-det-card'), r=rows.find(x=>x.cpf===ptSel);
+  if(!r){ card.style.display='none'; return; }
+  card.style.display='';
+  document.getElementById('pt-det-t').textContent=r.nome+' — entrada e saída dia a dia';
+  const dd=(D.dias||{})[r.cpf];
+  if(!dd){ document.getElementById('pt-det').innerHTML='<div style="color:var(--muted);padding:10px">Importe o PDF de horários para ver as batidas.</div>'; return; }
+  const ef=r.e?efe[r.e.id]:null;
+  const efTxt=st=>!st?'':(st==='P'||st==='PX'||st==='PC')?'<span style="color:#00875a">✓ presente</span>':(st==='FA'||st==='FC'||String(st).startsWith('F:'))?'<span style="color:#c81b1b">✕ falta</span>':st==='S'?'?':'';
+  document.getElementById('pt-det').innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px;font-family:\'DM Mono\',monospace"><thead><tr><th style="text-align:left">Dia</th><th>Turno</th><th>Entrada</th><th>Saída almoço</th><th>Volta</th><th>Saída</th><th>Extras</th><th>Efetivo</th><th style="text-align:left">Obs.</th></tr></thead><tbody>'
+    +dd.linhas.map(x=>{ const iso=mesIso+'-'+x.d, at=ptAtrasoMin(x), div=r.divs.find(v=>v.iso===iso);
+      const fds=/s[áa]b|dom/i.test(x.sem);
+      return '<tr style="border-top:1px solid var(--border);text-align:center'+(div?';background:rgba(37,99,235,.10)':fds?';background:rgba(200,16,46,.04)':'')+'">'
+        +'<td style="text-align:left">'+x.d+' '+esc(x.sem)+(x.flag?' <b>'+esc(x.flag)+'</b>':'')+'</td>'
+        +'<td style="color:var(--muted)">'+(x.tE1?x.tE1+'–'+x.tS2:'—')+'</td>'
+        +'<td style="'+(at>10?'color:#c81b1b;font-weight:700':'')+'" title="'+(at?'atraso '+at+' min':'')+'">'+(x.rE1||'—')+'</td>'
+        +'<td>'+(x.rS1||'—')+'</td><td>'+(x.rE2||'—')+'</td><td>'+(x.rS2||'—')+'</td>'
+        +'<td style="'+(x.ext?'color:#b8860b;font-weight:700':'')+'">'+(x.ext?ptHM(x.ext):'')+'</td>'
+        +'<td>'+efTxt(ef?ef.dias[iso]:null)+'</td>'
+        +'<td style="text-align:left;font-family:inherit">'+esc(x.obs)+(div?' <span style="color:#2563eb">· '+div.t+'</span>':'')+'</td></tr>'; }).join('')
+    +'</tbody></table>';
+}
+
 async function plCarregar(){
   if(plCarregado) return;
   plCarregado=true;
