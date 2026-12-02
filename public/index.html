@@ -9761,7 +9761,9 @@ async function ptImportTxt(f){
   const txt=await f.text(); let n=0, comp='';
   txt.split(/\r?\n/).forEach(l=>{
     const p=l.split(';'); if(p.length<7) return;
-    const mat=String(+p[1]||''), c=p[2].trim(), tipo=p[3].trim(), val=p[5].trim(), cpf=ptDig(p[6]);
+    // ID;MATRICULA;AAAAMM;TIPO;ID;HORAS;(vazio);CPF; — o CPF e o ultimo campo com 11 digitos
+    const mat=String(+p[1]||''), c=p[2].trim(), tipo=p[3].trim(), val=p[5].trim();
+    const cpf=p.slice(6).map(ptDig).filter(x=>x.length===11).pop()||'';
     if(!/^\d{6}$/.test(c)||!cpf) return;
     comp=c; PT[c]=PT[c]||{ev:{},dias:{}};
     const r=PT[c].ev[cpf]=PT[c].ev[cpf]||{mat,h50:0,h100:0,fh:0,fd:0};
