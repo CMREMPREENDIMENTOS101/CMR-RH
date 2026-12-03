@@ -1733,6 +1733,10 @@ header .logo{perspective:700px}
       <div class="dash-cv"><canvas id="dc-turn"></canvas></div>
     </div>
     <div class="dash-card dash-card-full">
+      <div class="dash-card-h"><span class="dash-card-t">Mapa de faixa etária</span><span class="dash-card-sub" id="dc-idade-sub">—</span></div>
+      <div id="dc-idade"></div>
+    </div>
+    <div class="dash-card dash-card-full">
       <div class="dash-card-h"><span class="dash-card-t">Folha paga — mês a mês</span><span class="dash-card-sub" id="dc-folha-sub">—</span></div>
       <div class="dash-cv"><canvas id="dc-folha"></canvas></div>
     </div>
@@ -3615,6 +3619,68 @@ function updateDash() {
   renderAlertas();
   renderDashCharts();
   try{ renderDashAval(); }catch(err){ console.error('aval',err); }
+  try{ renderDashIdade(); }catch(err){ console.error('idade',err); }
+}
+
+// Mapa de faixa etaria. Ativo: idade e tempo de casa hoje. Desligado: idade e
+// tempo de casa no dia da saida. Sem nascimento, admissao ou (se desligado) data
+// de saida validos a pessoa fica fora e e contada no aviso.
+const ID_FAIXAS=[['Até 24',0,24],['25 a 34',25,34],['35 a 44',35,44],['45 a 54',45,54],['55 ou mais',55,200]];
+function dadosIdade(hoje){
+  const fora=[], lista=[];
+  EMP.forEach(e=>{
+    const n=dataDeBR(e.nasc), a=dataDeBR(e.adm), fim=e.desligado?dataDeBR(e.dtDesl):hoje;
+    if(!n||!a||!fim||fim<a){ fora.push(e.nome); return; }
+    let id=fim.getFullYear()-n.getFullYear();
+    if(fim.getMonth()<n.getMonth()||(fim.getMonth()===n.getMonth()&&fim.getDate()<n.getDate())) id--;
+    const fx=ID_FAIXAS.findIndex(x=>id>=x[1]&&id<=x[2]);
+    if(id<14||fx<0){ fora.push(e.nome); return; }
+    const dias=Math.round((fim-a)/864e5), m=expMarcos(e), prazo=m.length?m[m.length-1].dias:90;
+    lista.push({nome:e.nome, cargo:e.cargo||'Não informado', id, fx, dias, g:e.desligado?'sai':dias>=prazo?'pas':'exp'});
+  });
+  return {lista,fora};
+}
+function renderDashIdade(){
+  const box=document.getElementById('dc-idade'); if(!box) return;
+  const {lista,fora}=dadosIdade(new Date()), sub=document.getElementById('dc-idade-sub');
+  if(!lista.length){ sub.textContent='sem dados'; box.textContent='Nenhum colaborador com nascimento e admissão preenchidos.'; return; }
+  const G=[['pas','Ativos que passaram da experiência','#00875a'],['exp','Ativos ainda na experiência','#b8860b'],['sai','Desligados','#c81b1b']];
+  const med=(l,k)=>l.length?l.reduce((t,x)=>t+x[k],0)/l.length:0;
+  const tempo=l=>{ if(!l.length) return '—'; const d=med(l,'dias');
+    return d<60?Math.round(d)+' dias':(d/30.4).toLocaleString('pt-BR',{maximumFractionDigits:1})+' meses'; };
+  const idade=l=>l.length?Math.round(med(l,'id'))+' anos':'—';
+  const de=(l,g)=>l.filter(x=>x.g===g);
+  sub.textContent=lista.length+' pessoas · idade média '+idade(lista)+' · tempo médio '+tempo(lista);
+  const caixa=(tit,l,cor)=>'<div style="border:1px solid var(--border);border-top:3px solid '+cor+';border-radius:8px;padding:10px 12px">'
+    +'<div style="font-size:20px;font-weight:700">'+l.length+'</div><div style="font-size:12px">'+tit+'</div>'
+    +'<div style="font-size:11px;color:var(--muted);margin-top:3px">idade média '+idade(l)+' · tempo médio '+tempo(l)+'</div></div>';
+  const tit=t=>'<div style="font-weight:700;font-size:13px;margin:18px 0 8px">'+t+'</div>';
+  const faixas=ID_FAIXAS.map((f,i)=>({nome:f[0],l:lista.filter(x=>x.fx===i)}));
+  const max=Math.max(1,...faixas.map(f=>f.l.length));
+  const barras=faixas.map(f=>'<div style="display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12px"><span style="width:76px;flex:none">'+f.nome+'</span>'
+    +'<span style="flex:1;display:flex;gap:2px;height:22px;min-width:0">'+G.map(g=>{ const l=de(f.l,g[0]); return l.length
+      ?'<span title="'+esc(g[1]+': '+l.length+' · tempo médio '+tempo(l)+'\n'+l.map(x=>x.nome).join(', '))+'" style="width:'+(l.length/max*100)+'%;background:'+g[2]+';color:#fff;font-weight:700;text-align:center;line-height:22px;border-radius:3px;overflow:hidden">'+l.length+'</span>':''; }).join('')+'</span>'
+    +'<b style="width:28px;text-align:right">'+f.l.length+'</b></div>').join('');
+  const th='padding:6px 8px;text-align:center;font-size:11px;color:var(--muted)', td='padding:6px 8px;text-align:center';
+  const tabela=(cab,corpo)=>'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'
+    +cab.map((c,i)=>'<th style="'+th+(i?'':';text-align:left')+'">'+c+'</th>').join('')+'</tr></thead><tbody>'+corpo+'</tbody></table></div>';
+  const linha=(nome,l)=>'<tr style="border-top:1px solid var(--border)"><td style="'+td+';text-align:left"><b>'+esc(nome)+'</b></td>'
+    +'<td style="'+td+'">'+idade(l)+'</td>'+G.map(g=>'<td style="'+td+'">'+de(l,g[0]).length+'<br><small style="color:var(--muted)">'+tempo(de(l,g[0]))+'</small></td>').join('')
+    +'<td style="'+td+'">'+(l.length?Math.round(de(l,'sai').length/l.length*100)+'%':'—')+'</td><td style="'+td+'"><b>'+tempo(l)+'</b></td></tr>';
+  const cab=n=>[n,'Idade média','Passaram da experiência','Na experiência','Desligados','% desligados','Tempo médio'];
+  const cargos=[...new Set(lista.map(x=>x.cargo))].map(c=>({nome:c,l:lista.filter(x=>x.cargo===c)})).sort((a,b)=>b.l.length-a.l.length||a.nome.localeCompare(b.nome,'pt-BR'));
+  const cel=cargos.map(c=>faixas.map((f,i)=>c.l.filter(x=>x.fx===i)));
+  const maxD=Math.max(1,...cel.flat().map(l=>med(l,'dias')));
+  const mapa=cargos.map((c,r)=>'<tr><td style="'+td+';text-align:left"><b>'+esc(c.nome)+'</b></td>'+cel[r].map(l=>l.length
+    ?'<td title="'+esc(l.map(x=>x.nome+' ('+x.id+' anos)').join('\n'))+'" style="'+td+';border:2px solid var(--panel);background:rgba(200,16,46,'+(.06+.34*med(l,'dias')/maxD).toFixed(2)+')"><b>'+tempo(l)+'</b><br><small>'+l.length+(l.length===1?' pessoa':' pessoas')+' · '+de(l,'sai').length+' deslig.</small></td>'
+    :'<td style="'+td+';color:var(--muted)">—</td>').join('')+'</tr>').join('');
+  box.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:4px 0">'+G.map(g=>caixa(g[1],de(lista,g[0]),g[2])).join('')+'</div>'
+    +tit('Pessoas por faixa de idade')+barras
+    +tit('Por faixa de idade')+tabela(cab('Faixa'),faixas.map(f=>linha(f.nome,f.l)).join(''))
+    +tit('Por cargo')+tabela(cab('Cargo'),cargos.map(c=>linha(c.nome,c.l)).join(''))
+    +tit('Mapa idade × cargo: tempo médio na empresa')+tabela(['Cargo',...faixas.map(f=>f.nome)],mapa)
+    +'<div style="font-size:11px;color:var(--muted);margin-top:10px">Quanto mais forte a cor do mapa, maior o tempo médio. Ativos: idade e tempo até hoje. Desligados: idade e tempo no dia da saída. O tempo médio junta ativos e desligados.'
+    +(fora.length?' Fora do mapa por data faltando ou inválida ('+fora.length+'): '+esc(fora.join(', '))+'.':'')+'</div>';
 }
 
 // Card de avaliacao: nota geral + criterios, e um bloco por funcao.
@@ -10044,7 +10110,8 @@ async function ptAplicarHolerite(){
   const r2=v=>Math.round(v*100)/100;
   const ed=JSON.parse(JSON.stringify(((HO_DADOS.competencias[comp]||{}).linhas)||{}));
   linhas.forEach(l=>{ const x=ed[l.e.id]=ed[l.e.id]||{};
-    x.he50=r2(l.hH50); x.he100=r2(l.hH100); x.faltas=r2(l.hFaltas); x.dsr=r2(l.hDsr); x.va=r2(l.va); x.vc=r2(l.cafe); });
+    const h4=v=>(Math.round(v*1e4)/1e4).toFixed(4).replace('.',',');
+    x.he50=h4(l.hH50); x.he100=h4(l.hH100); x.faltas=h4(l.hFaltas); x.dsr=h4(l.hDsr); x.va=r2(l.va); x.vc=r2(l.cafe); });
   try{
     let resumoObras=null;
     const bk={m:hoMes,e:hoEdit,a:hoAuto}; hoMes=comp; hoEdit=ed; hoAuto=hoFaltasDoEfetivo(comp);
