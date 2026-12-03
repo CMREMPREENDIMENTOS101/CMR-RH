@@ -9843,9 +9843,10 @@ async function avmCarregar(){
   try{ const r=await chamarDados({action:'carregar-avaliacoes'}); AVM=r.avaliacoes||{}; avmCarregado=true; avmErro=''; }
   catch(e){ avmErro=e.message; }
 }
-function avmMeses(){
+// prox = quantos meses a frente entram na lista
+function avmMeses(prox){
   const h=new Date(), s=new Set(Object.keys(AVM));
-  for(let i=0;i<12;i++){ const d=new Date(h.getFullYear(),h.getMonth()-i,1); s.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
+  for(let i=-(prox||0);i<12;i++){ const d=new Date(h.getFullYear(),h.getMonth()-i,1); s.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
   Object.keys(PT).forEach(c=>s.add(c.slice(0,4)+'-'+c.slice(4)));
   return [...s].sort().reverse();
 }
@@ -9891,7 +9892,7 @@ async function avmAbrir(){
 function renderAvm(){
   const box=document.getElementById('avm-tab'); if(!box) return;
   if(avmErro){ box.innerHTML='<div style="padding:14px;color:#c81b1b">Não foi possível carregar as avaliações: '+esc(avmErro)+' <button class="btn btn-sm" onclick="avmAbrir()">Tentar de novo</button></div>'; return; }
-  const ops=avmMeses(), sel=document.getElementById('avm-mes');
+  const ops=avmMeses(12), sel=document.getElementById('avm-mes');
   sel.innerHTML=ops.map(m=>'<option value="'+m+'"'+(m===avmMes?' selected':'')+'>'+avmRot(m)+'</option>').join('');
   const pes=avmPessoas(avmMes), cSel=document.getElementById('avm-cargo'), cargo=cSel.value;
   const cargos=[...new Set(pes.map(e=>e.cargo||'Não informado'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
