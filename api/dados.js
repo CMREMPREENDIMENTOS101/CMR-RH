@@ -270,6 +270,36 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({success:true});
     }
 
+    // Avaliacao mensal: {AAAA-MM:{idColab:{notas,obs}}}. Grava so o que mudou,
+    // relendo o blob, para uma pessoa nao apagar a nota dada por outra.
+    if (body.action === 'carregar-avaliacoes' || body.action === 'salvar-avaliacoes') {
+      const salvar = body.action === 'salvar-avaliacoes';
+      const mods = payload.modulos;
+      const pode = id => payload.role === 'admin' || !Array.isArray(mods) || mods.includes(id);
+      if (!pode('avalmes') && (salvar || !pode('dashboard')))
+        return res.status(403).json({error:'Sem acesso ao módulo Avaliação mensal'});
+      const a = await get('cmr-rh-avaliacoes.json', { access: 'private', useCache: false });
+      const av = a && a.statusCode === 200 ? JSON.parse(await new Response(a.stream).text()) : {};
+      if (!salvar) return res.status(200).json({avaliacoes: av});
+      const mes = String(body.mes || ''), mud = body.mudancas;
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || !mud || typeof mud !== 'object' || Array.isArray(mud))
+        return res.status(400).json({error:'Avaliação inválida'});
+      const CRIT = ['qualidade','desempenho','acabamento','servbruto','alvenaria','carpintaria','armador'];
+      const doMes = av[mes] = av[mes] || {};
+      for (const [id, p] of Object.entries(mud)) {
+        if (!/^\d+$/.test(id) || !p || typeof p !== 'object') continue;
+        const r = doMes[id] = doMes[id] || {notas:{}};
+        for (const [k, v] of Object.entries(p.notas || {}))
+          if (CRIT.includes(k) && (v === 0 || (v >= 1 && v <= 5 && v * 2 % 1 === 0))) r.notas[k] = v;
+        if (typeof p.obs === 'string') r.obs = p.obs.slice(0, 500);
+        r.em = new Date().toISOString(); r.por = payload.email || '';
+      }
+      await put('cmr-rh-avaliacoes.json', JSON.stringify(av), {
+        access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true
+      });
+      return res.status(200).json({success:true});
+    }
+
     if (body.action === 'carregar-efetivo') {
       const efetivo = await lerEfetivo();
       return res.status(200).json({efetivo});

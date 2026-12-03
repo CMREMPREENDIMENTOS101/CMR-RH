@@ -1631,6 +1631,7 @@ header .logo{perspective:700px}
   <div class="nav-item" onclick="showPage('hist',this)"><span class="icon">▤</span>Histórico de Efetivo<span class="nav-count" id="cnt-hx">0</span></div>
   <div class="nav-item" onclick="showPage('holerites',this)"><span class="icon">$</span>Holerites<span class="nav-count" id="cnt-ho">0</span></div>
   <div class="nav-item" onclick="showPage('ponto',this)"><span class="icon">◷</span>Folha Ponto</div>
+  <div class="nav-item" onclick="showPage('avalmes',this)"><span class="icon">★</span>Avaliação Mensal</div>
   <div class="sidebar-section">Documentos</div>
   <div class="nav-item" onclick="showPage('contratos',this)"><span class="icon">◈</span>Contratos<span class="nav-count" id="cnt-ct">8</span></div>
   <div class="nav-item" onclick="showPage('fichas',this)"><span class="icon">◇</span>Fichas Cadastro<span class="nav-count" id="cnt-fi">8</span></div>
@@ -1705,7 +1706,7 @@ header .logo{perspective:700px}
 
   <div class="dash-charts">
     <div class="dash-card dash-card-full">
-      <div class="dash-card-h"><span class="dash-card-t">Avaliação dos colaboradores</span><span class="dash-card-sub" id="dc-aval-sub">—</span></div>
+      <div class="dash-card-h"><span class="dash-card-t">Avaliação dos colaboradores</span><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="dash-card-sub" id="dc-aval-sub">—</span><select class="form-select" id="dc-aval-mes" onchange="dcAvalTrocar(this.value)" style="width:auto;padding:4px 8px;font-size:12px"></select></span></div>
       <div id="dc-aval"></div>
     </div>
     <div class="dash-card dash-card-wide">
@@ -2416,6 +2417,25 @@ header .logo{perspective:700px}
   </div>
 </div>
 
+<div class="page" id="page-avalmes">
+  <div class="page-header">
+    <div><div class="page-title">Avaliação Mensal</div><div class="page-subtitle" id="avm-sub">—</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <span id="avm-st" style="font-size:12px"></span>
+      <select class="form-select" id="avm-mes" onchange="avmMes=this.value;renderAvm()" style="min-width:150px"></select>
+      <select class="form-select" id="avm-cargo" onchange="renderAvm()" style="min-width:150px"></select>
+      <button class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>
+    </div>
+  </div>
+  <div id="avm-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px"></div>
+  <div class="dash-card">
+    <div class="dash-card-h"><span class="dash-card-t">Quadro de avaliação</span><span class="dash-card-sub">clique nas estrelas · metade esquerda = meia nota · clicar de novo limpa</span></div>
+    <div id="avm-tab" style="overflow-x:auto"></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5">Assiduidade = horas cumpridas ÷ horas previstas. Previstas: 8h48 por dia útil (segunda a sexta, sem feriado), só no período em que a pessoa estava contratada. Feriados vêm do PDF do ponto. Descontam: dias de falta e horas de falta do TXT.
+    Nota: 99,5% ou mais = 5 · 97% = 4,5 · 94% = 4 · 91% = 3,5 · 88% = 3 · 84% = 2,5 · 78% = 2 · 70% = 1,5 · abaixo = 1. Hora extra não aumenta a nota.</div>
+  </div>
+</div>
+
 <div class="page" id="page-simular">
   <div class="page-header">
     <div><div class="page-title">Simular Obra Nova</div><div class="page-subtitle" id="sim-sub">Selecione os colaboradores, informe o período e o tipo de obra</div></div>
@@ -3000,6 +3020,7 @@ function showPage(id, el) {
   if (id === 'obras') { renderKanban(); }
   if (id === 'simular') { renderSim(); }
   if (id === 'ponto') { Promise.all([ptCarregar(),(typeof hoCarregado!=='undefined'&&!hoCarregado)?carregarHolerites():null]).then(renderPonto); }
+  if (id === 'avalmes') { avmAbrir(); }
   if (id === 'hist') { renderHistorico(); }
   if (id === 'holerites') { renderHolerites(); }
   if (id === 'usuarios') { acMontarConvite(); loadUsers(); }
@@ -3687,7 +3708,8 @@ function renderDashIdade(){
 // So entra na media quem tem pelo menos uma nota (ver mediaNotas).
 function renderDashAval(){
   const box=document.getElementById('dc-aval'); if(!box) return;
-  const at=ativos();
+  document.getElementById('dc-aval-mes').innerHTML='<option value="">Nota da ficha</option>'+avmMeses().map(m=>'<option value="'+m+'"'+(m===dcAvalMes?' selected':'')+'>'+avmRot(m)+'</option>').join('');
+  const at=dcAvalMes?avmPessoas(dcAvalMes).map(e=>avmNaMes(e,dcAvalMes)):ativos();
   const grupo=lista=>{
     const av=lista.filter(e=>mediaNotas(e).n);
     const media=av.length?av.reduce((t,e)=>t+mediaNotas(e).media,0)/av.length:0;
@@ -3703,7 +3725,7 @@ function renderDashAval(){
     +'<b style="width:28px;text-align:right;font-family:\'DM Mono\',monospace">'+fmtNota(c.m)+'</b></div>').join('');
   const g=grupo(at);
   document.getElementById('dc-aval-sub').textContent=g.av.length+' de '+g.total+' avaliados · média geral '+fmtNota(g.media)+' ★';
-  if(!g.av.length){ box.innerHTML='<div style="color:var(--muted);padding:14px 0">Nenhum colaborador avaliado ainda. Avalie pela ficha do funcionário (estrelas).</div>'; return; }
+  if(!g.av.length){ box.innerHTML='<div style="color:var(--muted);padding:14px 0">'+(dcAvalMes?'Ninguém avaliado em '+avmRot(dcAvalMes)+'. Avalie na aba Avaliação Mensal.':'Nenhum colaborador avaliado ainda. Avalie pela ficha do funcionário (estrelas).')+'</div>'; return; }
   const dist=[5,4,3,2,1].map(s=>({s, n:g.av.filter(e=>{ const m=mediaNotas(e).media; return m>=s-.5&&m<s+.5; }).length}));
   const maxD=Math.max(1,...dist.map(d=>d.n));
   const cargos={}; at.forEach(e=>{ const k=e.cargo||'Não informado'; (cargos[k]=cargos[k]||[]).push(e); });
@@ -5066,6 +5088,7 @@ const SG_PAINEIS=[
   ['simular','Simular Obra Nova',['Simulação de custo']],
   ['hist','Histórico de Efetivo',['Registros por dia','App de efetivo (celular)']],
   ['holerites','Holerites',['Medição mensal','Composição de custo / encargos','H.H']],
+  ['avalmes','Avaliação Mensal',['Quadro de avaliação','Assiduidade']],
   ['contratos','Contratos',['Lista de contratos']],
   ['fichas','Fichas Cadastro',['Lista de fichas']],
   ['epi','EPI',['Entregas de EPI']],
@@ -9808,6 +9831,136 @@ function simAdicionais(){
 // chave = nome da obra real, 'plan:<id>' para planejada ou '' (disponivel).
 // Quem nao esta em PL.aloc fica na obra real do cadastro.
 let PL={obras:[],aloc:{}}, plCarregado=false, plSujo=false, plArrastando=null;
+// ===================== AVALIACAO MENSAL =====================
+// AVM['AAAA-MM'][idColab] = {notas:{criterio:nota}, obs}. Separada de e.notas (ficha).
+// Assiduidade nunca e gravada: sai da folha ponto do mes, entao reimportar o ponto
+// ja atualiza a nota.
+let AVM={}, avmCarregado=false, avmErro='', avmMes='', avmFila=Promise.resolve(), avmPend={}, avmTimer=null;
+const AVM_JORNADA=8.8;                       // 44 h semanais em 5 dias
+const AVM_FAIXAS=[[99.5,5],[97,4.5],[94,4],[91,3.5],[88,3],[84,2.5],[78,2],[70,1.5],[0,1]];
+async function avmCarregar(){
+  if(avmCarregado) return;
+  try{ const r=await chamarDados({action:'carregar-avaliacoes'}); AVM=r.avaliacoes||{}; avmCarregado=true; avmErro=''; }
+  catch(e){ avmErro=e.message; }
+}
+function avmMeses(){
+  const h=new Date(), s=new Set(Object.keys(AVM));
+  for(let i=0;i<12;i++){ const d=new Date(h.getFullYear(),h.getMonth()-i,1); s.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
+  Object.keys(PT).forEach(c=>s.add(c.slice(0,4)+'-'+c.slice(4)));
+  return [...s].sort().reverse();
+}
+const avmRot=m=>MESES[+m.slice(5)-1]+'/'+m.slice(0,4);
+// Dias uteis (seg a sex, sem feriado) em que a pessoa estava contratada no mes.
+function avmUteis(e,mes){
+  const a=+mes.slice(0,4), m=+mes.slice(5), n=new Date(a,m,0).getDate(), D=PT[mes.replace('-','')], fer=new Set();
+  if(D) Object.values(D.dias||{}).forEach(p=>p.linhas.forEach(x=>{ if(x.flag==='F') fer.add(+x.d); }));
+  const adm=dataDeBR(e.adm), sai=e.desligado?dataDeBR(e.dtDesl):null; let u=0;
+  for(let d=1;d<=n;d++){ const dt=new Date(a,m-1,d), w=dt.getDay();
+    if(w===0||w===6||fer.has(d)||(adm&&dt<adm)||(sai&&dt>sai)) continue; u++; }
+  return u;
+}
+// Assiduidade do mes. null = sem dado no ponto (nao e nota zero).
+function avmAssid(e,mes){
+  const D=PT[mes.replace('-','')], cpf=ptDig(e.cpf); if(!D||!cpf) return null;
+  const temTxt=Object.keys(D.ev||{}).length>0, ev=(D.ev||{})[cpf], dd=(D.dias||{})[cpf];
+  if(!ev&&!dd) return null;
+  // sem TXT as horas de atraso nao existem; so da para contar os dias de falta
+  const fd=ev?ev.fd||0:temTxt?0:dd.linhas.filter(x=>/^falta$/i.test(x.obs)).length, fh=ev?ev.fh||0:0;
+  const prev=avmUteis(e,mes)*AVM_JORNADA; if(!prev) return null;
+  const perd=Math.min(prev,fd*AVM_JORNADA+fh/60), pct=(prev-perd)/prev*100;
+  return {fd,fh,prev,trab:prev-perd,pct,nota:AVM_FAIXAS.find(f=>pct>=f[0])[1],soPdf:!temTxt};
+}
+function avmNotas(e,mes){
+  const n=Object.assign({},((AVM[mes]||{})[e.id]||{}).notas||{}), a=avmAssid(e,mes);
+  if(a) n.assiduidade=a.nota; else delete n.assiduidade;
+  return n;
+}
+// Quem trabalhou em algum dia do mes.
+function avmPessoas(mes){
+  const ini=new Date(+mes.slice(0,4),+mes.slice(5)-1,1), fim=new Date(+mes.slice(0,4),+mes.slice(5),0);
+  return EMP.filter(e=>{ const a=dataDeBR(e.adm), s=dataDeBR(e.dtDesl);
+    return !(a&&a>fim)&&(!e.desligado||!!(s&&s>=ini)); });
+}
+const avmNaMes=(e,mes)=>Object.assign({},e,{notas:avmNotas(e,mes)});
+const avmAnterior=m=>{ const d=new Date(+m.slice(0,4),+m.slice(5)-2,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+async function avmAbrir(){
+  await Promise.all([avmCarregar(),ptCarregar()]);
+  if(!avmMes){ const c=Object.keys(PT).sort().pop(); avmMes=c?c.slice(0,4)+'-'+c.slice(4):avmMeses()[0]; }
+  renderAvm();
+}
+function renderAvm(){
+  const box=document.getElementById('avm-tab'); if(!box) return;
+  if(avmErro){ box.innerHTML='<div style="padding:14px;color:#c81b1b">Não foi possível carregar as avaliações: '+esc(avmErro)+' <button class="btn btn-sm" onclick="avmAbrir()">Tentar de novo</button></div>'; return; }
+  const ops=avmMeses(), sel=document.getElementById('avm-mes');
+  sel.innerHTML=ops.map(m=>'<option value="'+m+'"'+(m===avmMes?' selected':'')+'>'+avmRot(m)+'</option>').join('');
+  const pes=avmPessoas(avmMes), cSel=document.getElementById('avm-cargo'), cargo=cSel.value;
+  const cargos=[...new Set(pes.map(e=>e.cargo||'Não informado'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  cSel.innerHTML='<option value="">Todos os cargos</option>'+cargos.map(c=>'<option'+(c===cargo?' selected':'')+'>'+esc(c)+'</option>').join('');
+  const cor=m=>m>=4?'#00875a':m>=3?'#b8860b':'#c81b1b', ant=avmAnterior(avmMes);
+  const crit=NOTA_CRITERIOS.filter(c=>c[0]!=='assiduidade'), manual=e=>crit.some(c=>Number(avmNotas(e,avmMes)[c[0]])>0);
+  const L=pes.filter(e=>!cargo||(e.cargo||'Não informado')===cargo).map(e=>({e,n:avmNotas(e,avmMes),a:avmAssid(e,avmMes),r:mediaNotas(avmNaMes(e,avmMes)),p:mediaNotas(avmNaMes(e,ant))}))
+    .sort((x,y)=>(x.e.cargo||'').localeCompare(y.e.cargo||'','pt-BR')||x.e.nome.localeCompare(y.e.nome,'pt-BR'));
+  const med=l=>l.length?l.reduce((t,x)=>t+x,0)/l.length:0, ava=L.filter(l=>manual(l.e)), comA=L.filter(l=>l.a);
+  document.getElementById('avm-sub').textContent=avmRot(avmMes)+' · '+ava.length+' de '+L.length+' avaliados';
+  const k=(v,t,c)=>'<div class="dash-kpi" style="padding:14px;cursor:default;border-left:4px solid '+c+'"><div class="dash-kpi-num" style="font-size:26px">'+v+'</div><div class="dash-kpi-lab">'+t+'</div></div>';
+  const mg=med(ava.map(l=>l.r.media)), ma=med(comA.map(l=>l.a.nota));
+  document.getElementById('avm-kpis').innerHTML=k(ava.length+' / '+L.length,'avaliados no mês','#C8102E')+k(ava.length?fmtNota(mg)+' ★':'—','média dos avaliados',cor(mg))
+    +k(comA.length?fmtNota(ma)+' ★':'—','assiduidade média',cor(ma))+k(comA.length?med(comA.map(l=>l.a.pct)).toFixed(1).replace('.',',')+'%':'—','presença média','#2563eb')
+    +k(L.length-comA.length,'sem dado no ponto','#555');
+  const est=(v,id,ch)=>{ let h=''; for(let i=1;i<=NOTA_MAX;i++){ const p=Math.max(0,Math.min(1,v-(i-1)))*100;
+    h+='<span class="nota-estrela'+(ch?' nota-estrela-ativa':'')+'" style="font-size:17px"'+(ch?' onclick="avmClique(event,'+Number(id)+',\''+ch+'\','+i+')"':'')+'><span class="nota-estrela-off">★</span><span class="nota-estrela-on" style="width:'+p+'%">★</span></span>'; }
+    return '<span class="nota-estrelas">'+h+'</span>'; };
+  const td='padding:7px 8px;text-align:center;white-space:nowrap'; let ult=null;
+  box.innerHTML=(PT[avmMes.replace('-','')]?'':'<div style="padding:8px 12px;border-radius:8px;background:rgba(184,134,11,.12);margin-bottom:8px">A folha ponto de '+avmRot(avmMes)+' não foi importada. A assiduidade aparece depois da importação na aba Folha Ponto.</div>')
+    +'<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:6px 8px">Colaborador</th><th>Assiduidade (ponto)</th>'+crit.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Média</th><th>Mês anterior</th><th>Observação</th></tr></thead><tbody>'
+    +L.map(l=>{ const c=l.e.cargo||'Não informado', cab=c!==ult?'<tr><td colspan="12" style="padding:10px 8px 4px;font-weight:700;text-transform:uppercase;border-left:4px solid '+kbCorCargo(c)+'">'+esc(c)+'</td></tr>':''; ult=c;
+      const dif=l.r.n&&l.p.n?l.r.media-l.p.media:0;
+      return cab+'<tr style="border-top:1px solid var(--border)"><td style="padding:7px 8px;min-width:150px"><b>'+esc(l.e.nome)+'</b>'+(l.e.desligado?' <small style="color:var(--muted)">desligado</small>':'')+'</td>'
+        +'<td style="'+td+'">'+(l.a?est(l.a.nota)+' <b style="color:'+cor(l.a.nota)+'">'+fmtNota(l.a.nota)+'</b><br><small style="color:var(--muted)">'+ptHM(l.a.trab*60)+' de '+ptHM(l.a.prev*60)+' · '+l.a.pct.toFixed(1).replace('.',',')+'%<br>'+l.a.fd+' falta(s) · '+(l.a.soPdf?'sem TXT, atrasos não contados':ptHM(l.a.fh)+' h de falta/atraso')+'</small>':'<small style="color:var(--muted)">sem dado no ponto</small>')+'</td>'
+        +crit.map(x=>'<td style="'+td+'">'+est(Number(l.n[x[0]])||0,l.e.id,x[0])+'</td>').join('')
+        +'<td style="'+td+'"><b style="font-size:16px;color:'+(l.r.n?cor(l.r.media):'var(--muted)')+'">'+(l.r.n?fmtNota(l.r.media):'—')+'</b></td>'
+        +'<td style="'+td+'">'+(l.p.n?fmtNota(l.p.media)+(l.r.n?' <b style="color:'+(dif>=0?'#00875a':'#c81b1b')+'">'+(Math.abs(dif)<.05?'=':dif>0?'▲':'▼')+'</b>':''):'—')+'</td>'
+        +'<td style="'+td+'"><input class="form-input" style="min-width:170px" maxlength="500" value="'+esc(((AVM[avmMes]||{})[l.e.id]||{}).obs||'')+'" oninput="avmObs('+Number(l.e.id)+',this.value)"></td></tr>'; }).join('')
+    +'</tbody></table>';
+}
+function avmReg(id,mes){ const m=AVM[mes]=AVM[mes]||{}; const r=m[id]=m[id]||{}; r.notas=r.notas||{}; return r; }
+function avmClique(ev,id,ch,i){
+  const b=ev.currentTarget.getBoundingClientRect(), v=Math.max(1,(ev.clientX-b.left)<b.width/2?i-.5:i), r=avmReg(id,avmMes);
+  r.notas[ch]=(Number(r.notas[ch])||0)===v?0:v;
+  avmEnfileirar(avmMes,id,{notas:{[ch]:r.notas[ch]}});
+  const t=document.getElementById('avm-tab'), x=t.scrollLeft; renderAvm(); t.scrollLeft=x;
+}
+function avmObs(id,v){ avmReg(id,avmMes).obs=v; avmEnfileirar(avmMes,id,{obs:v}); }
+// Junta cliques seguidos e grava um pedido por vez, so com o que mudou.
+function avmEnfileirar(mes,id,mud){
+  const m=avmPend[mes]=avmPend[mes]||{}, p=m[id]=m[id]||{};
+  if(mud.notas) p.notas=Object.assign(p.notas||{},mud.notas);
+  if('obs' in mud) p.obs=mud.obs;
+  avmStatus('Salvando…'); clearTimeout(avmTimer); avmTimer=setTimeout(avmGravar,700);
+}
+function avmStatus(t,erro){ const s=document.getElementById('avm-st'); if(s){ s.textContent=t; s.style.color=erro?'#c81b1b':'var(--muted)'; } }
+function avmGravar(){
+  const lote=avmPend; avmPend={};
+  avmFila=avmFila.then(async()=>{
+    for(const mes of Object.keys(lote)){
+      try{ await chamarDados({action:'salvar-avaliacoes',mes,mudancas:lote[mes]}); delete lote[mes]; }
+      catch(e){
+        // devolve para a fila; o que foi mudado depois tem prioridade
+        Object.entries(lote[mes]).forEach(([id,p])=>{ const m=avmPend[mes]=avmPend[mes]||{}, n=m[id]||{};
+          m[id]=Object.assign({},p,n); if(p.notas||n.notas) m[id].notas=Object.assign({},p.notas,n.notas); });
+        avmStatus('Não salvou: '+e.message+'. Tentando de novo em 10 s.',true);
+        clearTimeout(avmTimer); avmTimer=setTimeout(avmGravar,10000); continue;
+      }
+    }
+    if(!Object.keys(avmPend).length) avmStatus('Tudo salvo');
+  });
+}
+window.addEventListener('beforeunload',e=>{ if(Object.keys(avmPend).length){ e.preventDefault(); e.returnValue=''; } });
+// Card do dashboard: escolhe entre a nota da ficha e a de um mes.
+let dcAvalMes='';
+async function dcAvalTrocar(m){ dcAvalMes=m; if(m) await Promise.all([avmCarregar(),ptCarregar()]);
+  if(m&&avmErro){ alert('Não foi possível carregar as avaliações: '+avmErro); dcAvalMes=''; } renderDashAval(); }
+
 // ===================== FOLHA PONTO =====================
 // PT[comp] = {ev:{cpf:{mat,h50,h100,fh,fd}}, dias:{cpf:{nome,cargo,mat,linhas:[...]}}}
 // comp = 'AAAAMM'. Minutos guardados como inteiro.
@@ -9816,10 +9969,12 @@ const ptDig=s=>String(s||'').replace(/\D/g,'');
 const ptMin=s=>{ s=String(s||'').trim(); const m=s.match(/^(\d+):(\d\d)$/); return m?(+m[1])*60+(+m[2]):0; };
 const ptHM=m=>{ m=Math.round(m||0); const neg=m<0; m=Math.abs(m); return (neg?'-':'')+Math.floor(m/60)+':'+String(m%60).padStart(2,'0'); };
 async function ptCarregar(){
-  if(ptCarregado) return; ptCarregado=true;
-  try{ const r=await chamarDados({action:'carregar-ponto'}); PT=r.ponto||{}; }catch(e){ console.warn('[ponto]',e); }
+  if(ptCarregado) return;
+  try{ const r=await chamarDados({action:'carregar-ponto'}); PT=r.ponto||{}; ptCarregado=true; }catch(e){ console.warn('[ponto]',e); }
 }
 async function ptSalvar(){
+  // sem ter lido o que ja existe, salvar apagaria os outros meses
+  if(!ptCarregado){ alert('A folha ponto salva não foi carregada. Recarregue a página e importe de novo.'); return; }
   try{ await chamarDados({action:'salvar-ponto',ponto:PT}); showToast&&showToast('Folha ponto salva'); }
   catch(e){ alert('Não foi possível salvar a folha ponto: '+e.message); }
 }
@@ -11269,6 +11424,7 @@ const MODULOS=[
   {id:'obras',      nome:'Alocação de obras',   grupo:'Principal'},
   {id:'hist',       nome:'Histórico de efetivo',grupo:'Principal'},
   {id:'holerites',  nome:'Holerites',           grupo:'Principal', aviso:'salários'},
+  {id:'avalmes',    nome:'Avaliação mensal',    grupo:'Principal'},
   {id:'contratos',  nome:'Contratos',           grupo:'Documentos'},
   {id:'fichas',     nome:'Fichas cadastro',     grupo:'Documentos'},
   {id:'epi',        nome:'EPI',                 grupo:'Documentos'},

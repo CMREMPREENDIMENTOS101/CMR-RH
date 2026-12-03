@@ -62,7 +62,7 @@ function newPasswordHash(pass) {
 // `modulos: null` = acesso a tudo (usuários antigos, criados antes desta
 // tela, continuam como estavam; admin sempre vê tudo).
 // ══════════════════════════════════════════════════════════════
-const MODULOS = ['dashboard','funcionarios','cadastro','obras','hist','holerites',
+const MODULOS = ['dashboard','funcionarios','cadastro','obras','hist','avalmes','holerites',
   'contratos','fichas','epi','nr','seguros','alertas','usuarios','config'];
 
 function limpaModulos(m) {
