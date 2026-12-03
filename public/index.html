@@ -9949,7 +9949,7 @@ function avmImprimir(){
     +'@page{size:A4 landscape;margin:8mm}</style></head><body><h1>CMR Empreendimentos — '+esc(tit)+'</h1>'
     +'<div class="sub">'+(cargo?'Cargo: '+esc(cargo)+' · ':'')+av.length+' de '+L.length+' avaliados · média dos avaliados: '+(av.length?fmtNota(med):'—')+' · emitido em '+new Date().toLocaleDateString('pt-BR')+'</div>'
     +'<table><thead><tr><th>Colaborador</th><th>Presença</th><th>Faltas (dias)</th><th>Assiduidade</th>'+crit.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Média</th><th>Observação</th></tr></thead><tbody>'+corpo+'</tbody></table>'
-    +'<script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>');
+    +'<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>');
   w.document.close();
 }
 function avmReg(id,mes){ const m=AVM[mes]=AVM[mes]||{}; const r=m[id]=m[id]||{}; r.notas=r.notas||{}; return r; }
