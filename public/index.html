@@ -872,7 +872,8 @@ header{background:var(--dark);border-bottom:2px solid var(--red);padding:0 32px;
   .cert,.conteudo-page{border:none;box-shadow:none;margin:0;padding:20px}
   .cert-stripe-top{margin:-20px -20px 24px}
   .ficha-doc{border:none;padding:10px;margin:0;max-width:100%}
-  .page{display:block!important;padding:0}
+  .page{display:none!important}
+  .page.active{display:block!important;padding:0}
 }
 /* ─── HISTORICO DE EFETIVO ─── */
 .hx-dash{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
@@ -2424,7 +2425,7 @@ header .logo{perspective:700px}
       <span id="avm-st" style="font-size:12px"></span>
       <select class="form-select" id="avm-mes" onchange="avmMes=this.value;renderAvm()" style="min-width:150px"></select>
       <select class="form-select" id="avm-cargo" onchange="renderAvm()" style="min-width:150px"></select>
-      <button class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>
+      <button class="btn btn-secondary" onclick="avmImprimir()">🖨 Imprimir</button>
     </div>
   </div>
   <div id="avm-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px"></div>
@@ -9923,6 +9924,33 @@ function renderAvm(){
         +'<td style="'+td+'">'+(l.p.n?fmtNota(l.p.media)+(l.r.n?' <b style="color:'+(dif>=0?'#00875a':'#c81b1b')+'">'+(Math.abs(dif)<.05?'=':dif>0?'▲':'▼')+'</b>':''):'—')+'</td>'
         +'<td style="'+td+'"><input class="form-input" style="min-width:170px" maxlength="500" value="'+esc(((AVM[avmMes]||{})[l.e.id]||{}).obs||'')+'" oninput="avmObs('+Number(l.e.id)+',this.value)"></td></tr>'; }).join('')
     +'</tbody></table>';
+}
+// Relatorio so do mes (e cargo) que esta na tela.
+function avmImprimir(){
+  if(!avmCarregado||!avmMes){ alert('As avaliações ainda não carregaram.'); return; }
+  const cargo=document.getElementById('avm-cargo').value;
+  const L=avmPessoas(avmMes).filter(e=>!cargo||(e.cargo||'Não informado')===cargo)
+    .map(e=>({e,c:e.cargo||'Não informado',n:avmNotas(e,avmMes),a:avmAssid(e,avmMes),r:mediaNotas(avmNaMes(e,avmMes)),obs:((AVM[avmMes]||{})[e.id]||{}).obs||''}))
+    .sort((x,y)=>x.c.localeCompare(y.c,'pt-BR')||x.e.nome.localeCompare(y.e.nome,'pt-BR'));
+  if(!L.length){ alert('Nenhum colaborador em '+avmRot(avmMes)+'.'); return; }
+  const crit=NOTA_CRITERIOS.filter(c=>c[0]!=='assiduidade'), nt=v=>Number(v)?fmtNota(v):'—';
+  const av=L.filter(l=>crit.some(c=>Number(l.n[c[0]])>0)), med=av.length?av.reduce((t,l)=>t+l.r.media,0)/av.length:0;
+  let ult=null;
+  const corpo=L.map(l=>{ const cab=l.c!==ult?'<tr class="g"><td colspan="13">'+esc(l.c)+'</td></tr>':''; ult=l.c;
+    return cab+'<tr><td><b>'+esc(l.e.nome)+'</b></td><td class="c">'+(l.a?l.a.pct.toFixed(1).replace('.',',')+'%':'—')+'</td><td class="c">'+(l.a?l.a.fd:'—')+'</td><td class="c">'+(l.a?fmtNota(l.a.nota):'—')+'</td>'
+      +crit.map(c=>'<td class="c">'+nt(l.n[c[0]])+'</td>').join('')+'<td class="c"><b>'+(l.r.n?fmtNota(l.r.media):'—')+'</b></td><td class="o">'+esc(l.obs)+'</td></tr>'; }).join('');
+  const w=window.open('','_blank');
+  if(!w){ alert('O navegador bloqueou a janela de impressão. Libere os pop-ups deste site.'); return; }
+  const tit='Avaliação Mensal — '+avmRot(avmMes);
+  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+esc(tit)+'</title><style>'
+    +'*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#111;background:#fff}'
+    +'h1{font-size:16px}.sub{color:#555;margin:3px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 5px;text-align:left}'
+    +'th{background:#C8102E;color:#fff;font-size:9px;text-align:center}thead{display:table-header-group}tr{page-break-inside:avoid}.c{text-align:center;white-space:nowrap}.g td{background:#eee;font-weight:bold;text-transform:uppercase}.g{page-break-after:avoid}.o{min-width:120px;overflow-wrap:anywhere}'
+    +'@page{size:A4 landscape;margin:8mm}</style></head><body><h1>CMR Empreendimentos — '+esc(tit)+'</h1>'
+    +'<div class="sub">'+(cargo?'Cargo: '+esc(cargo)+' · ':'')+av.length+' de '+L.length+' avaliados · média dos avaliados: '+(av.length?fmtNota(med):'—')+' · emitido em '+new Date().toLocaleDateString('pt-BR')+'</div>'
+    +'<table><thead><tr><th>Colaborador</th><th>Presença</th><th>Faltas (dias)</th><th>Assiduidade</th>'+crit.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Média</th><th>Observação</th></tr></thead><tbody>'+corpo+'</tbody></table>'
+    +'<script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>');
+  w.document.close();
 }
 function avmReg(id,mes){ const m=AVM[mes]=AVM[mes]||{}; const r=m[id]=m[id]||{}; r.notas=r.notas||{}; return r; }
 function avmClique(ev,id,ch,i){
