@@ -2336,6 +2336,12 @@ header .logo{perspective:700px}
       <button class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>
     </div>
   </div>
+  <div class="dash-card" style="margin-bottom:14px">
+    <div class="dash-card-h"><span class="dash-card-t">Todos os meses</span><span class="dash-card-sub" id="pt-ger-sub">—</span></div>
+    <div id="pt-ger-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:4px 0 12px"></div>
+    <div class="dash-cv" style="height:260px"><canvas id="pt-ger-g"></canvas></div>
+    <div id="pt-ger" style="overflow-x:auto;margin-top:12px"></div>
+  </div>
   <div id="pt-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px"></div>
   <div class="dash-charts">
     <div class="dash-card dash-card-full">
@@ -10115,17 +10121,8 @@ async function ptImportPdf(f){
 }
 let ptMesAtual='';
 function ptAtrasoMin(d){ return d.tE1&&d.rE1?Math.max(0,ptMin(d.rE1)-ptMin(d.tE1)):0; }
-function renderPonto(){
-  const sel=document.getElementById('pt-mes'); if(!sel) return;
-  const comps=Object.keys(PT).sort().reverse();
-  if(!ptMesAtual||!PT[ptMesAtual]) ptMesAtual=sel.value&&PT[sel.value]?sel.value:(comps[0]||'');
-  if(sel.value&&PT[sel.value]&&sel.value!==ptMesAtual&&document.activeElement===sel) ptMesAtual=sel.value;
-  sel.innerHTML=comps.map(c=>'<option value="'+c+'"'+(c===ptMesAtual?' selected':'')+'>'+MESES[+c.slice(4)-1]+'/'+c.slice(0,4)+'</option>').join('')||'<option value="">Sem dados</option>';
-  const kp=document.getElementById('pt-kpis'), tab=document.getElementById('pt-tab');
-  const D=PT[ptMesAtual];
-  if(!D){ kp.innerHTML=''; tab.innerHTML='<div style="color:var(--muted);padding:14px">Importe o TXT de eventos (e o PDF de horários) para começar.</div>';
-    document.getElementById('pt-det-card').style.display='none'; return; }
-  const mesIso=ptMesAtual.slice(0,4)+'-'+ptMesAtual.slice(4);
+// Linhas de uma competencia (TXT + PDF + efetivo). rows.efe = efetivo por id.
+function ptRows(D,mesIso){
   // efetivo do mes: status por pessoa e dia
   let efe={}; try{ faltasCalcular(mesIso).linhas.forEach(l=>{ efe[l.e.id]=l; }); }catch(e){}
   const cpfs=[...new Set([...Object.keys(D.ev||{}),...Object.keys(D.dias||{})])];
@@ -10148,6 +10145,20 @@ function renderPonto(){
     });
     return {cpf,e,nome,cargo:e?e.cargo:(dd&&dd.cargo)||'',mat:ev.mat||(dd&&dd.mat)||'',h50,h100,fh,fd,vHE,vDesc,atrasos,divs,efF,temDias:!!dd};
   }).sort((a,b)=>(b.h50+b.h100)-(a.h50+a.h100));
+  rows.efe=efe; return rows;
+}
+function renderPonto(){
+  const sel=document.getElementById('pt-mes'); if(!sel) return;
+  const comps=Object.keys(PT).sort().reverse();
+  if(!ptMesAtual||!PT[ptMesAtual]) ptMesAtual=sel.value&&PT[sel.value]?sel.value:(comps[0]||'');
+  if(sel.value&&PT[sel.value]&&sel.value!==ptMesAtual&&document.activeElement===sel) ptMesAtual=sel.value;
+  sel.innerHTML=comps.map(c=>'<option value="'+c+'"'+(c===ptMesAtual?' selected':'')+'>'+MESES[+c.slice(4)-1]+'/'+c.slice(0,4)+'</option>').join('')||'<option value="">Sem dados</option>';
+  const kp=document.getElementById('pt-kpis'), tab=document.getElementById('pt-tab');
+  const D=PT[ptMesAtual];
+  if(!D){ kp.innerHTML=''; tab.innerHTML='<div style="color:var(--muted);padding:14px">Importe o TXT de eventos (e o PDF de horários) para começar.</div>';
+    document.getElementById('pt-det-card').style.display='none'; return; }
+  const mesIso=ptMesAtual.slice(0,4)+'-'+ptMesAtual.slice(4);
+  const rows=ptRows(D,mesIso), efe=rows.efe, fo=ptFolhaCalc(D,rows,mesIso);
   const soma=k=>rows.reduce((t,r)=>t+r[k],0);
   const semCad=rows.filter(r=>!r.e).length;
   document.getElementById('pt-sub').textContent=MESES[+ptMesAtual.slice(4)-1]+'/'+ptMesAtual.slice(0,4)+' · '+rows.length+' funcionários no ponto'+(semCad?' · '+semCad+' sem cadastro (CPF não encontrado)':'');
@@ -10155,7 +10166,9 @@ function renderPonto(){
   kp.innerHTML=k(ptHM(soma('h50')),'HE 50% (horas)','#b8860b')+k(ptHM(soma('h100')),'HE 100% (horas)','#C8102E')
     +k(fmtBRL(soma('vHE')),'valor estimado de HE','#00875a')+k(soma('fd'),'dias de falta (ponto)','#c81b1b')
     +k(ptHM(soma('fh')),'horas de falta/atraso','#c81b1b')+k(fmtBRL(soma('vDesc')),'desconto estimado','#555')
-    +k(rows.reduce((t,r)=>t+r.divs.length,0),'divergências ponto × efetivo','#2563eb');
+    +k(rows.reduce((t,r)=>t+r.divs.length,0),'divergências ponto × efetivo','#2563eb')
+    +k(fmtBRL(fo.total),'custo total do mês (folha estimada)','#C8102E');
+  try{ ptGeral(); }catch(e){ console.warn('[ponto geral]',e); }
   // grafico
   try{
     if(ptChart){ ptChart.destroy(); ptChart=null; }
@@ -10184,7 +10197,7 @@ function renderPonto(){
       +'<td>'+ptHM(r.fh)+'</td><td>'+fmtBRL(r.vDesc)+'</td><td>'+(r.temDias?r.atrasos:'—')+'</td>'
       +'<td title="'+esc(r.divs.map(d=>fxDM(d.iso)+': '+d.t).join('\n'))+'" style="'+(r.divs.length?'color:#2563eb;font-weight:700':'')+'">'+(r.temDias?r.divs.length:'—')+'</td></tr>').join('')
     +'</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:8px">Valor HE = salário ÷ 220 × 1,5 (50%) ou × 2 (100%). Desconto = salário ÷ 30 × dias de falta + salário ÷ 220 × horas de falta. Estimativa sem DSR e reflexos — confira com a contabilidade. Azul = ponto diferente do efetivo lançado.</div>';
-  try{ ptFolha(D,rows,mesIso); }catch(e){ console.warn('[folha]',e); }
+  try{ ptFolha(D,rows,mesIso,fo); }catch(e){ console.warn('[folha]',e); }
   // detalhe
   const card=document.getElementById('pt-det-card'), r=rows.find(x=>x.cpf===ptSel);
   if(!r){ card.style.display='none'; return; }
@@ -10211,8 +10224,37 @@ function renderPonto(){
 // Estimativa da folha: salario + bonus + adicional fora de PG + HE + DSR s/ HE
 // - faltas - DSR perdido - horas de falta. Valor bruto, antes de INSS/IRRF.
 const PT_CAFE_DIA=9, PT_VA_MES=901.50;
-function ptFolha(D,rows,mesIso){
-  const box=document.getElementById('pt-fo'); if(!box) return;
+// Painel com todas as competencias importadas. Clicar no mes abre o detalhe.
+let ptGerChart=null;
+function ptGeral(){
+  const box=document.getElementById('pt-ger'); if(!box) return;
+  const M=Object.keys(PT).sort().map(c=>{ const D=PT[c], iso=c.slice(0,4)+'-'+c.slice(4), rows=ptRows(D,iso), fo=ptFolhaCalc(D,rows,iso), S=k=>rows.reduce((t,r)=>t+r[k],0), F=k=>fo.linhas.reduce((t,l)=>t+l[k],0);
+    return {c,rot:MESES[+c.slice(4)-1].slice(0,3)+'/'+c.slice(0,4),n:rows.length,h50:S('h50'),h100:S('h100'),vHE:F('he')+F('dsrHE'),fd:S('fd'),fh:S('fh'),desc:F('descDias')+F('descDSR')+F('descHoras'),vales:F('cafe')+F('va'),total:fo.total}; });
+  document.getElementById('pt-ger-sub').textContent=M.length+' mês(es) importado(s)';
+  if(!M.length){ box.innerHTML=''; document.getElementById('pt-ger-kpis').innerHTML=''; return; }
+  const T=k=>M.reduce((t,m)=>t+m[k],0), kk=(v,l,c)=>'<div style="border:1px solid var(--border);border-top:3px solid '+c+';border-radius:8px;padding:10px"><div style="font-size:18px;font-weight:700">'+v+'</div><div style="font-size:11px;color:var(--muted)">'+l+'</div></div>';
+  document.getElementById('pt-ger-kpis').innerHTML=kk(fmtBRL(T('total')),'custo total no período','#C8102E')+kk(fmtBRL(T('total')/M.length),'média por mês','#555')
+    +kk(ptHM(T('h50'))+' / '+ptHM(T('h100')),'HE 50% / 100% (horas)','#b8860b')+kk(fmtBRL(T('vHE')),'HE + DSR s/ HE','#b8860b')+kk(T('fd'),'dias de falta','#c81b1b')+kk(fmtBRL(T('desc')),'descontos de falta','#c81b1b');
+  try{ if(ptGerChart){ ptGerChart.destroy(); ptGerChart=null; }
+    ptGerChart=new Chart(document.getElementById('pt-ger-g'),{type:'bar',data:{labels:M.map(m=>m.rot),datasets:[
+      {label:'Custo total',data:M.map(m=>+m.total.toFixed(2)),backgroundColor:'#C8102E',yAxisID:'y'},
+      {label:'HE + DSR',data:M.map(m=>+m.vHE.toFixed(2)),backgroundColor:'#d4a017',yAxisID:'y'},
+      {label:'Dias de falta',data:M.map(m=>m.fd),type:'line',borderColor:'#6b7280',backgroundColor:'#6b7280',yAxisID:'y2'}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,onClick:(e,els)=>{ if(els.length){ ptMesAtual=M[els[0].index].c; renderPonto(); } },
+        scales:{y:{ticks:{callback:v=>fmtBRL(v)}},y2:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:'dias de falta'}}},
+        plugins:{tooltip:{callbacks:{label:it=>' '+it.dataset.label+': '+(it.dataset.yAxisID==='y2'?it.raw:fmtBRL(it.raw))}}}}});
+  }catch(e){ console.warn(e); }
+  const td='padding:6px 8px;text-align:right';
+  box.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:6px 8px">Mês</th><th>Funcionários</th><th>HE 50%</th><th>HE 100%</th><th>HE + DSR</th><th>Faltas (dias)</th><th>Horas falta</th><th>Descontos</th><th>Vales</th><th>Custo total</th><th>Variação</th></tr></thead><tbody>'
+    +M.map((m,i)=>{ const p=M[i-1], v=p&&p.total?(m.total-p.total)/p.total*100:null;
+      return '<tr style="border-top:1px solid var(--border);cursor:pointer'+(m.c===ptMesAtual?';background:rgba(200,16,46,.07)':'')+'" onclick="ptMesAtual=\''+m.c+'\';renderPonto()"><td style="padding:6px 8px"><b>'+m.rot+'</b></td>'
+        +'<td style="'+td+'">'+m.n+'</td><td style="'+td+'">'+ptHM(m.h50)+'</td><td style="'+td+'">'+ptHM(m.h100)+'</td><td style="'+td+'">'+fmtBRL(m.vHE)+'</td><td style="'+td+'">'+m.fd+'</td><td style="'+td+'">'+ptHM(m.fh)+'</td>'
+        +'<td style="'+td+';color:#c81b1b">−'+fmtBRL(m.desc)+'</td><td style="'+td+'">'+fmtBRL(m.vales)+'</td><td style="'+td+'"><b>'+fmtBRL(m.total)+'</b></td>'
+        +'<td style="'+td+';color:'+(v==null?'var(--muted)':v>0?'#c81b1b':'#00875a')+'">'+(v==null?'—':(v>0?'▲ ':'▼ ')+Math.abs(v).toFixed(1).replace('.',',')+'%')+'</td></tr>'; }).join('')
+    +'<tr style="border-top:2px solid var(--text);font-weight:700"><td style="padding:6px 8px">Total</td><td></td><td style="'+td+'">'+ptHM(T('h50'))+'</td><td style="'+td+'">'+ptHM(T('h100'))+'</td><td style="'+td+'">'+fmtBRL(T('vHE'))+'</td><td style="'+td+'">'+T('fd')+'</td><td style="'+td+'">'+ptHM(T('fh'))+'</td><td style="'+td+';color:#c81b1b">−'+fmtBRL(T('desc'))+'</td><td style="'+td+'">'+fmtBRL(T('vales'))+'</td><td style="'+td+'">'+fmtBRL(T('total'))+'</td><td></td></tr></tbody></table>'
+    +'<div style="font-size:11px;color:var(--muted);margin-top:8px">Clique num mês para abrir o detalhe. Todos os meses usam o salário, bônus e obra do cadastro de hoje: aumento ou troca de obra muda também os meses antigos. Custo total = folha estimada (mesma conta do card abaixo), antes de INSS, IRRF e encargos.</div>';
+}
+function ptFolhaCalc(D,rows,mesIso){
   const ano=+mesIso.slice(0,4), mes=+mesIso.slice(5,7), nDias=new Date(ano,mes,0).getDate();
   // feriados: dias marcados com F no PDF de qualquer funcionario
   const fer=new Set();
@@ -10243,6 +10285,11 @@ function ptFolha(D,rows,mesIso){
     return {e,r,nome:e.nome,cargo:e.cargo,obra:obra?obra.nome:'—',fora,sal,bonus,adic,he:r.vHE,dsrHE,descDias,descDSR,semFalta,descHoras,cafe,va,diasTrab,uteisTrab,total,
       hH50:r.h50/60, hH100:r.h100/60, hFaltas:r.fd*220/30+r.fh/60, hDsr:semFalta*220/30};
   }).sort((a,b)=>b.total-a.total);
+  return {linhas,uteis,dsrDias,total:linhas.reduce((t,l)=>t+l.total,0)};
+}
+function ptFolha(D,rows,mesIso,fo){
+  const box=document.getElementById('pt-fo'); if(!box) return;
+  const {linhas,uteis,dsrDias}=fo||ptFolhaCalc(D,rows,mesIso);
   const S=k=>linhas.reduce((t,l)=>t+l[k],0);
   document.getElementById('pt-fo-sub').textContent=linhas.length+' ativos · '+uteis+' dias úteis e '+dsrDias+' domingos/feriados no mês';
   const k=(v,l,c)=>'<div style="border:1px solid var(--border);border-top:3px solid '+c+';border-radius:8px;padding:10px"><div style="font-size:18px;font-weight:700">'+v+'</div><div style="font-size:11px;color:var(--muted)">'+l+'</div></div>';
