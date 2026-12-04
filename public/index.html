@@ -2033,74 +2033,6 @@ header .logo{perspective:700px}
   <div class="hx-board" id="hx-board"></div>
   <div class="hx-nota" id="hx-nota"></div>
 
-  <div class="fx-sec" id="hh-sec">
-    <div class="fx-topo">
-      <div>
-        <div class="hx-graf-tit">Custo H.H por colaborador</div>
-        <div class="hx-graf-sub" style="margin-bottom:0">Valor da hora de cada pessoa no quadro de custo, com os adicionais de sábado e domingo.
-          Filtre por obra ou pelo nome. Referência para orçamento e hora extra — não é folha.</div>
-      </div>
-      <div class="ho-acoes">
-        <button class="btn btn-secondary" onclick="hhExportar()">&#11015; Exportar planilha</button>
-        <button class="btn btn-secondary" onclick="printHH()">&#9113; Imprimir</button>
-      </div>
-    </div>
-    <div class="ho-barra">
-      <label>Obra<select class="form-select" id="hh-obra" onchange="renderHH()"></select></label>
-      <label class="ho-busca">Colaborador<input class="form-input" id="hh-busca" oninput="renderHH()" placeholder="nome ou função"></label>
-      <label>Adicional sábado<input class="form-input hh-pct" id="hh-adsab" value="50" oninput="renderHH()"></label>
-      <label>Adicional domingo<input class="form-input hh-pct" id="hh-addom" value="100" oninput="renderHH()"></label>
-    </div>
-    <div class="fx-kpis" id="hh-kpis"></div>
-    <div class="ho-scroll"><table class="ho-tab" id="hh-tab"></table></div>
-    <div class="hx-nota">
-      <b>Obra é a do cadastro de hoje</b> — o quadro de custo é uma foto de 14/09, então quem mudou de obra depois aparece na obra atual
-      (a linha mostra em qual obra ele estava naquela foto). Colaborador desligado não entra na lista.
-      <b>De onde vem o H.H.</b> Do quadro de custo por colaborador (fonte: RELAÇÃO DE COLABORADORES de 14/09/2026):
-      CLT = (salário + vales) × 1,68 (<b>68% de encargos</b> — Anexo IV / construção civil), ÷ 220 h no mês;
-      PJ = <b>valor fixo mensal</b> ÷ 220 h, sem encargos, bônus ou VT (ex.: Itamar R$ 10.000, Evandro R$ 3.000).
-      <b>Sábado</b> e <b>domingo</b> aplicam os adicionais digitados acima (padrão 50% e 100%) sobre esse H.H.
-      Obra com <b>adicional</b> (hoje a Coamo, +25% por alojamento) tem o H.H do pessoal <b>CLT</b> acrescido desse percentual (PJ não), e a linha mostra a base sem o adicional.
-      <b>Dia</b> = H.H × 8,5 h (220 h ÷ 26 dias de produção).
-      <b>Valor mensal · soma</b> = H.H × 220 — para CLT é salário + vales + 68% de encargos <b>+ o bônus do cadastro pelo valor cheio</b> (sem encargos); para PJ é o valor fixo mensal. Somado de todos os colaboradores filtrados.
-      São valores de referência para orçamento e hora extra; o que é pago de fato sai da folha e da medição do mês na aba Holerites.
-    </div>
-  </div>
-
-  <div class="fx-sec" id="comp-sec">
-    <div class="fx-topo">
-      <div>
-        <div class="hx-graf-tit">Composição do custo por colaborador</div>
-        <div class="hx-graf-sub" id="comp-sub" style="margin-bottom:0">—</div>
-      </div>
-      <div class="ho-acoes">
-        <button class="btn btn-secondary" onclick="compExportar()">&#11015; Exportar planilha</button>
-        <button class="btn btn-secondary" onclick="printComposicao()">&#9113; Imprimir</button>
-      </div>
-    </div>
-    <div class="ho-barra">
-      <label title="Risco ambiental do trabalho — Lei 8.212/1991, art. 22, II. Construção é risco grave (3%); o FAP multiplica de 0,5 a 2,0.">RAT / SAT (%)<input class="form-input hh-pct" id="comp-rat" value="3" oninput="renderComposicao()"></label>
-      <label title="Contribuições a terceiros do FPAS da construção: salário-educação 2,5 + INCRA 0,2 + SENAI 1,0 + SESI 1,5 + SEBRAE 0,6.">Terceiros (%)<input class="form-input hh-pct" id="comp-ter" value="5,8" oninput="renderComposicao()"></label>
-      <label title="Alíquota do município da obra. LC 116/2003: mínimo 2% e máximo 5%. Deixe 0 para ver só o custo de folha.">ISS (%)<input class="form-input hh-pct" id="comp-iss" value="0" oninput="renderComposicao()"></label>
-      <label class="comp-chk" title="Prêmio eventual não integra a remuneração (CLT, art. 457, § 2º). Bônus habitual integra — marque para calcular encargos sobre ele."><input type="checkbox" id="comp-bonus" onchange="renderComposicao()"> Encargos sobre o bônus</label>
-    </div>
-    <div class="fx-kpis" id="comp-kpis"></div>
-    <div class="ho-scroll"><table class="ho-tab" id="comp-tab"></table></div>
-    <div class="hx-nota">
-      <b>Segue o filtro de obra e nome do painel acima.</b> Cada parcela e sua base:
-      <b>INSS patronal 20%</b> (Lei 8.212/1991, art. 22, I), <b>RAT</b> 1%, 2% ou 3% conforme o risco — construção é grave, 3%
-      (art. 22, II, “a” a “c”; o FAP multiplica de 0,5 a 2,0), <b>terceiros</b> do FPAS da construção (5,8% = salário-educação 2,5 + INCRA 0,2 + SENAI 1,0 + SESI 1,5 + SEBRAE 0,6),
-      <b>FGTS 8%</b> (Lei 8.036/1990, art. 15), <b>provisão de férias + 1/3</b> = 11,11% (1/12 do salário por mês, mais um terço — CF art. 7º, XVII)
-      e <b>provisão de 13º</b> = 8,33% (1/12 — Lei 4.090/1962, art. 1º, § 1º). <b>Encargos sobre provisões</b> é o INSS + RAT + terceiros + FGTS que incide quando essas verbas são pagas.
-      <b>Vales ficam fora da base</b> de INSS e FGTS (vale-transporte e alimentação do PAT — Lei 8.212/1991, art. 28, § 9º), por isso entram no custo mas não geram encargo.
-      <b>Bônus</b> entra pelo valor cheio; se for habitual, marque a chave para calcular encargos sobre ele (prêmio eventual não integra a remuneração — CLT, art. 457, § 2º).
-      <b>ISS não é encargo de folha</b>: é imposto municipal sobre o serviço faturado (construção é o subitem 7.02 da LC 116/2003, com mínimo de 2% — art. 8º-A — e máximo de 5% — art. 8º, II;
-      o material fornecido pelo prestador pode ser deduzido da base, art. 7º, § 2º, I). Aqui ele é estimado sobre o custo da mão de obra só para fechar o preço — confira a alíquota do município da obra.
-      <b>Não entram nesta conta</b>: multa de 40% do FGTS na rescisão, aviso prévio, DSR sobre horas extras e eventuais pisos ou benefícios da convenção coletiva da categoria — é por isso que o total aqui fica abaixo dos 68% usados no painel de H.H.
-      <b>PJ</b> entra pelo valor fixo mensal, sem encargos. Não é parecer contábil: confirme as alíquotas com a contabilidade e a convenção da categoria.
-    </div>
-  </div>
-
   <div class="fx-sec">
     <div class="fx-topo">
       <div>
@@ -2496,6 +2428,75 @@ header .logo{perspective:700px}
     </div>
     <div class="kb-board" id="pl-board" style="margin-top:12px"></div>
   </div>
+
+  <div class="fx-sec" id="hh-sec">
+    <div class="fx-topo">
+      <div>
+        <div class="hx-graf-tit">Custo H.H por colaborador</div>
+        <div class="hx-graf-sub" style="margin-bottom:0">Valor da hora de cada pessoa no quadro de custo, com os adicionais de sábado e domingo.
+          Filtre por obra ou pelo nome. Referência para orçamento e hora extra — não é folha.</div>
+      </div>
+      <div class="ho-acoes">
+        <button class="btn btn-secondary" onclick="hhExportar()">&#11015; Exportar planilha</button>
+        <button class="btn btn-secondary" onclick="printHH()">&#9113; Imprimir</button>
+      </div>
+    </div>
+    <div class="ho-barra">
+      <label>Obra<select class="form-select" id="hh-obra" onchange="renderHH()"></select></label>
+      <label class="ho-busca">Colaborador<input class="form-input" id="hh-busca" oninput="renderHH()" placeholder="nome ou função"></label>
+      <label>Adicional sábado<input class="form-input hh-pct" id="hh-adsab" value="50" oninput="renderHH()"></label>
+      <label>Adicional domingo<input class="form-input hh-pct" id="hh-addom" value="100" oninput="renderHH()"></label>
+    </div>
+    <div class="fx-kpis" id="hh-kpis"></div>
+    <div class="ho-scroll"><table class="ho-tab" id="hh-tab"></table></div>
+    <div class="hx-nota">
+      <b>Obra é a do cadastro de hoje</b> — o quadro de custo é uma foto de 14/09, então quem mudou de obra depois aparece na obra atual
+      (a linha mostra em qual obra ele estava naquela foto). Colaborador desligado não entra na lista.
+      <b>De onde vem o H.H.</b> Do quadro de custo por colaborador (fonte: RELAÇÃO DE COLABORADORES de 14/09/2026):
+      CLT = (salário + vales) × 1,68 (<b>68% de encargos</b> — Anexo IV / construção civil), ÷ 220 h no mês;
+      PJ = <b>valor fixo mensal</b> ÷ 220 h, sem encargos, bônus ou VT (ex.: Itamar R$ 10.000, Evandro R$ 3.000).
+      <b>Sábado</b> e <b>domingo</b> aplicam os adicionais digitados acima (padrão 50% e 100%) sobre esse H.H.
+      Obra com <b>adicional</b> (hoje a Coamo, +25% por alojamento) tem o H.H do pessoal <b>CLT</b> acrescido desse percentual (PJ não), e a linha mostra a base sem o adicional.
+      <b>Dia</b> = H.H × 8,5 h (220 h ÷ 26 dias de produção).
+      <b>Valor mensal · soma</b> = H.H × 220 — para CLT é salário + vales + 68% de encargos <b>+ o bônus do cadastro pelo valor cheio</b> (sem encargos); para PJ é o valor fixo mensal. Somado de todos os colaboradores filtrados.
+      São valores de referência para orçamento e hora extra; o que é pago de fato sai da folha e da medição do mês na aba Holerites.
+    </div>
+  </div>
+
+  <div class="fx-sec" id="comp-sec">
+    <div class="fx-topo">
+      <div>
+        <div class="hx-graf-tit">Composição do custo por colaborador</div>
+        <div class="hx-graf-sub" id="comp-sub" style="margin-bottom:0">—</div>
+      </div>
+      <div class="ho-acoes">
+        <button class="btn btn-secondary" onclick="compExportar()">&#11015; Exportar planilha</button>
+        <button class="btn btn-secondary" onclick="printComposicao()">&#9113; Imprimir</button>
+      </div>
+    </div>
+    <div class="ho-barra">
+      <label title="Risco ambiental do trabalho — Lei 8.212/1991, art. 22, II. Construção é risco grave (3%); o FAP multiplica de 0,5 a 2,0.">RAT / SAT (%)<input class="form-input hh-pct" id="comp-rat" value="3" oninput="renderComposicao()"></label>
+      <label title="Contribuições a terceiros do FPAS da construção: salário-educação 2,5 + INCRA 0,2 + SENAI 1,0 + SESI 1,5 + SEBRAE 0,6.">Terceiros (%)<input class="form-input hh-pct" id="comp-ter" value="5,8" oninput="renderComposicao()"></label>
+      <label title="Alíquota do município da obra. LC 116/2003: mínimo 2% e máximo 5%. Deixe 0 para ver só o custo de folha.">ISS (%)<input class="form-input hh-pct" id="comp-iss" value="0" oninput="renderComposicao()"></label>
+      <label class="comp-chk" title="Prêmio eventual não integra a remuneração (CLT, art. 457, § 2º). Bônus habitual integra — marque para calcular encargos sobre ele."><input type="checkbox" id="comp-bonus" onchange="renderComposicao()"> Encargos sobre o bônus</label>
+    </div>
+    <div class="fx-kpis" id="comp-kpis"></div>
+    <div class="ho-scroll"><table class="ho-tab" id="comp-tab"></table></div>
+    <div class="hx-nota">
+      <b>Segue o filtro de obra e nome do painel acima.</b> Cada parcela e sua base:
+      <b>INSS patronal 20%</b> (Lei 8.212/1991, art. 22, I), <b>RAT</b> 1%, 2% ou 3% conforme o risco — construção é grave, 3%
+      (art. 22, II, “a” a “c”; o FAP multiplica de 0,5 a 2,0), <b>terceiros</b> do FPAS da construção (5,8% = salário-educação 2,5 + INCRA 0,2 + SENAI 1,0 + SESI 1,5 + SEBRAE 0,6),
+      <b>FGTS 8%</b> (Lei 8.036/1990, art. 15), <b>provisão de férias + 1/3</b> = 11,11% (1/12 do salário por mês, mais um terço — CF art. 7º, XVII)
+      e <b>provisão de 13º</b> = 8,33% (1/12 — Lei 4.090/1962, art. 1º, § 1º). <b>Encargos sobre provisões</b> é o INSS + RAT + terceiros + FGTS que incide quando essas verbas são pagas.
+      <b>Vales ficam fora da base</b> de INSS e FGTS (vale-transporte e alimentação do PAT — Lei 8.212/1991, art. 28, § 9º), por isso entram no custo mas não geram encargo.
+      <b>Bônus</b> entra pelo valor cheio; se for habitual, marque a chave para calcular encargos sobre ele (prêmio eventual não integra a remuneração — CLT, art. 457, § 2º).
+      <b>ISS não é encargo de folha</b>: é imposto municipal sobre o serviço faturado (construção é o subitem 7.02 da LC 116/2003, com mínimo de 2% — art. 8º-A — e máximo de 5% — art. 8º, II;
+      o material fornecido pelo prestador pode ser deduzido da base, art. 7º, § 2º, I). Aqui ele é estimado sobre o custo da mão de obra só para fechar o preço — confira a alíquota do município da obra.
+      <b>Não entram nesta conta</b>: multa de 40% do FGTS na rescisão, aviso prévio, DSR sobre horas extras e eventuais pisos ou benefícios da convenção coletiva da categoria — é por isso que o total aqui fica abaixo dos 68% usados no painel de H.H.
+      <b>PJ</b> entra pelo valor fixo mensal, sem encargos. Não é parecer contábil: confirme as alíquotas com a contabilidade e a convenção da categoria.
+    </div>
+  </div>
+
 </div>
 
 <!-- UNIFORMES -->
@@ -3027,7 +3028,7 @@ function showPage(id, el) {
   if (id === 'epi') { populateEpiSel(); buildEpiPicker(); renderEpi(); }
   if (id === 'uniforme') { populateUniSel(); buildUniPicker(); renderUni(); }
   if (id === 'obras') { renderKanban(); }
-  if (id === 'simular') { renderSim(); }
+  if (id === 'simular') { renderSim(); try{ renderHH(); }catch(e){ console.error('hh',e); } }
   if (id === 'ponto') { Promise.all([ptCarregar(),(typeof hoCarregado!=='undefined'&&!hoCarregado)?carregarHolerites():null]).then(renderPonto); }
   if (id === 'avalmes') { avmAbrir(); }
   if (id === 'hist') { renderHistorico(); }
