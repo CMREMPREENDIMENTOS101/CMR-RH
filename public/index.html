@@ -12320,9 +12320,16 @@ function hoResumoObras(){
   const ant=hoIncluirDesligados; hoIncluirDesligados=true;
   let linhas; try{ linhas=hoLinhas(); }finally{ hoIncluirDesligados=ant; }
   const obras={}; let n=0;
+  // Totais da folha para o calendário da plataforma (só somas, nada individual):
+  // vale (adiantamento) no dia 20; salário + VA + bônus + H.E. no 5º dia útil.
+  const pg={vale:0,salario:0,va:0,vt:0,bonus:0,he:0};
   linhas.forEach(l=>{
     const e=l.e;
     let custo=l.total+l.adi+l.dext;
+    if(!e.desligado||custo>0){
+      const des=e.desligado&&!(()=>{const dt=String(e.dtDesl||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return dt&&(dt[3]+'-'+dt[2])>=hoMes;})();
+      if(!des){ pg.vale+=l.adi; pg.salario+=Math.max(0,l.liq-l.bon); pg.bonus+=l.bon; pg.va+=l.va+l.vc; pg.vt+=l.vt; pg.he+=l.vHe||0; }
+    }
     if(e.desligado){
       // Saiu antes desta competência: só conta o que foi digitado no mês (acerto/retroativo),
       // nunca o salário e os vales do cadastro.
@@ -12343,7 +12350,8 @@ function hoResumoObras(){
   const lista=Object.entries(obras).map(([obra,r])=>({obra, obraRh:hoObraRhNome(obra),
     custo:Math.round(r.custo*100)/100, pessoas:r.pessoas, diasPessoa:r.diasPessoa}))
     .filter(r=>r.custo>0).sort((a,b)=>b.custo-a.custo);
-  return {total:Math.round(lista.reduce((t,r)=>t+r.custo,0)*100)/100, colaboradores:n, obras:lista};
+  Object.keys(pg).forEach(k=>pg[k]=Math.round(pg[k]*100)/100);
+  return {total:Math.round(lista.reduce((t,r)=>t+r.custo,0)*100)/100, colaboradores:n, obras:lista, pagamentos:pg};
 }
 // Rateio gravado difere do atual (medição antiga, efetivo corrigido depois)?
 function hoRateioDesatualizado(){
