@@ -1933,6 +1933,14 @@ header .logo{perspective:700px}
     </div>
     <button class="btn btn-secondary" onclick="printHistorico()">&#9113; Imprimir histórico</button>
   </div>
+  <div class="dash-card" style="margin-bottom:14px">
+    <div class="dash-card-h"><span class="dash-card-t">Lançamentos gravados num dia</span><span class="dash-card-sub">confira e exclua lançamentos indevidos</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <input type="date" class="form-input" id="hxr-data" style="width:auto" onchange="hxrListar()">
+      <select class="form-select" id="hxr-obra" style="width:auto" onchange="hxrListar()"><option value="">Todas as obras</option></select>
+    </div>
+    <div id="hxr-lista" style="font-size:12px;color:var(--muted)">Escolha a data.</div>
+  </div>
 
   <div class="hx-aviso">
     <b>Leia antes de usar os valores.</b> Este histórico vem dos relatórios diários enviados no grupo
@@ -7439,6 +7447,38 @@ function fxConferido(id,iso){
 const EFX_MESES_NOME=['Janeiro','Fevereiro','Mar\u00e7o','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const EFX_CORES_EXTRA=['#1f7a8c','#8c5a1f','#6b4ea8','#2f7d4f','#a8476b','#4a6fa5'];
 let EFETIVO_APP=null;
+// Lista tudo o que esta gravado numa data, inclusive ajuste parcial do RH, que
+// nao entra na contagem do dia e por isso nao aparece no quadro do efetivo.
+function hxrListar(){
+  const box=document.getElementById('hxr-lista'), iso=document.getElementById('hxr-data').value, oSel=document.getElementById('hxr-obra');
+  if(!box) return;
+  const regs=(EFETIVO_APP&&EFETIVO_APP.registros)||[];
+  if(!EFETIVO_APP){ box.textContent='Carregando…'; carregarEfetivoApp().then(()=>{ if(EFETIVO_APP) hxrListar(); else box.textContent='Não foi possível carregar o efetivo.'; }); return; }
+  const nomeObra=x=>x.obraNome||((EFETIVO_APP.config&&EFETIVO_APP.config.obras||{})[x.obraId]||{}).nome||('Obra '+x.obraId);
+  const doDia=regs.filter(x=>x.data===iso), obraV=oSel.value;
+  oSel.innerHTML='<option value="">Todas as obras</option>'+[...new Set(doDia.map(nomeObra))].sort().map(n=>'<option'+(n===obraV?' selected':'')+'>'+esc(n)+'</option>').join('');
+  if(!iso){ box.textContent='Escolha a data.'; return; }
+  const L=doDia.filter(x=>!oSel.value||nomeObra(x)===oSel.value);
+  if(!L.length){ box.textContent='Nenhum lançamento gravado em '+iso.split('-').reverse().join('/')+(oSel.value?' para '+oSel.value:'')+'.'; return; }
+  const nm=p=>esc(p.nomeCompleto||p.nome||('id '+p.id));
+  box.innerHTML=L.map(x=>{ const pr=(x.pessoas||[]).filter(p=>p.presente), au=(x.pessoas||[]).filter(p=>!p.presente);
+    return '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin:6px 0;color:var(--text)">'
+      +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+esc(nomeObra(x))+'</b>'
+      +'<button class="btn btn-sm" style="color:#c81b1b;border-color:#c81b1b" onclick="hxrExcluir(\''+x.data+'\',\''+esc(String(x.obraId))+'\')">Excluir lançamento</button></div>'
+      +'<div style="font-size:11px;color:var(--muted);margin:3px 0 6px">'+(x.origem==='rh'?'ajuste do RH':'app do encarregado')+(x.parcial?' · parcial (não entra na contagem do dia)':'')
+      +(x.salvoPor?' · gravado por '+esc(x.salvoPor):'')+(x.salvoEm?' em '+new Date(x.salvoEm).toLocaleString('pt-BR'):'')+(x.obs?' · '+esc(x.obs):'')+'</div>'
+      +'<div><span style="color:#00875a">Presentes ('+pr.length+'):</span> '+(pr.map(nm).join(', ')||'—')+'</div>'
+      +'<div><span style="color:#c81b1b">Ausentes ('+au.length+'):</span> '+(au.map(p=>nm(p)+(p.motivo?' ('+esc(p.motivo)+')':'')).join(', ')||'—')+'</div></div>'; }).join('');
+}
+async function hxrExcluir(data,obraId){
+  const x=((EFETIVO_APP&&EFETIVO_APP.registros)||[]).find(r=>r.data===data&&String(r.obraId)===obraId); if(!x) return;
+  if(!confirm('Excluir o lançamento de '+(x.obraNome||'Obra '+obraId)+' em '+data.split('-').reverse().join('/')+' ('+(x.pessoas||[]).length+' pessoa(s))? Não dá para desfazer.')) return;
+  try{
+    await chamarDados({action:'salvar-efetivo', removerRegistro:{data, obraId}});
+    await carregarEfetivoApp(); renderHistorico(); hxrListar();
+    showToast('Lançamento excluído.');
+  }catch(e){ alert('Não foi possível excluir: '+e.message); }
+}
 
 const efxNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const efxTitulo=t=>String(t||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)(?=\s)/g,m=>m.toLowerCase());
